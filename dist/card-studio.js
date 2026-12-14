@@ -1,0 +1,1289 @@
+import { canvasControls, isLocked } from './canvas-controls.js';
+import { textRuns, runIndex, readRun, writeRun, wrapRuns, alignText } from './card-text.js';
+import { clean, serialize } from './card-svg.js';
+import { T, chromeLabels } from './card-language.js';
+import { sampleTemplates } from './sample-templates.js';
+import { icon } from './card-icons.js';
+
+const $ = (id) => document.getElementById(id);
+document.documentElement.lang = localStorage.getItem('hanpass-cardnews-language') === 'en' ? 'en' : 'ko';
+$('language').value = document.documentElement.lang;
+const translateShell = chromeLabels(document.body);
+translateShell();
+const make = (tag, cls, value) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (value !== undefined) el.textContent = value;
+  return el;
+};
+for (const i of document.querySelectorAll('[data-icon]')) i.innerHTML = icon(i.dataset.icon);
+const pad = (n) => String(n).padStart(2, '0');
+const storageKey = 'hanpass-cardnews-v1';
+const adminPage = ['/admin', '/admin/'].includes(location.pathname);
+const canPublish = () => !cloud || cloud.role === 'admin';
+const manager = () => adminPage && canPublish();
+const workspace = adminPage ? 'admin' : 'staff';
+let section = adminPage ? 'admin' : location.hash === '#mine' ? 'mine' : 'shared';
+let country = '',
+  filter = 'all',
+  galleryRun = 0;
+const shadow = $('artboard').attachShadow({ mode: 'open' });
+const sheet = make('style');
+sheet.textContent = `
+  :host{display:block}
+  :host>svg{display:block;width:100%;height:100%;user-select:none}
+  text, image {cursor:move;touch-action:none}
+  text:hover, image:hover {outline:1px dashed #48e2dc}
+  [data-locked="true"] {cursor:default;outline:none!important;touch-action:auto}
+`;
+shadow.append(sheet);
+let project,
+  docs = [],
+  cloud,
+  active = 0,
+  tab = 'text',
+  zoom = 1;
+let lastStatus = '불러오는 중',
+  statusError = false;
+let change = 0,
+  persisted = 0,
+  timer,
+  saving,
+  messageTimer,
+  historyFocus = false,
+  busy = false;
+const current = () => project.pages[active];
+const notice = (message) => {
+  clearTimeout(messageTimer);
+  $('notice').textContent = T(message);
+  $('notice').hidden = false;
+  messageTimer = setTimeout(() => ($('notice').hidden = true), 4800);
+};
+function status(message, error = false) {
+  lastStatus = message;
+  statusError = error;
+  $('save-status').textContent = T(message);
+  $('save-status').dataset.state = error ? 'error' : 'ok';
+}
+function pageFrom(source, name, ref = null) {
+  const { svg, width, height } = clean(source);
+  return { svg, width, height, name, ref, url: null, undo: [], redo: [] };
+}
+function thumbnail(page) {
+  if (page.url) URL.revokeObjectURL(page.url);
+  page.url = URL.createObjectURL(new Blob([serialize(page.svg)], { type: 'image/svg+xml' }));
+  return page.url;
+}
+function remember(doc) {
+  docs = [doc, ...docs.filter((d) => d.id !== doc.id)];
+}
+async function persist() {
+  if (saving) {
+    await saving;
+    if (change !== persisted) return persist();
+    return;
+  }
+  if (change === persisted) return;
+  const version = change;
+  const capture = project.pages.map((page) => ({
+    page,
+    ref: page.ref,
+    source: page.ref ? null : serialize(page.svg),
+    name: page.name,
+  }));
+  const doc = {
+    id: project.id,
+    kind: 'cardnews',
+    workspace,
+    country: project.country,
+    title: project.title,
+    pages: [],
+    updated: Date.now(),
+  };
+  status('저장 중');
+  saving = (async () => {
+    for (const item of capture) {
+      const ref = item.ref || (await window.HanpassDesignStorage.save(item.source));
+      if (!item.ref && serialize(item.page.svg) === item.source) item.page.ref = ref;
+      doc.pages.push({ name: item.name, svgRef: ref });
+    }
+    if (cloud) {
+      cloud.save(doc);
+    } else {
+      const commit = () => {
+        const all = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        const previous = all.find((x) => x.id === doc.id);
+        if (previous && previous.updated !== project.savedAt) {
+          doc.id = crypto.randomUUID();
+          doc.title = doc.title.slice(0, 110) + ' (복사본)';
+          project.id = doc.id;
+          project.title = doc.title;
+          $('project-title').textContent = doc.title;
+          notice('다른 창의 수정 사항을 보존하고 복사본으로 저장했습니다.');
+        }
+        localStorage.setItem(storageKey, JSON.stringify([doc, ...all.filter((x) => x.id !== doc.id)]));
+      };
+      if (navigator.locks) await navigator.locks.request(storageKey, commit);
+      else commit();
+      status('이 브라우저에 저장됨');
+    }
+    project.savedAt = doc.updated;
+    remember(doc);
+    persisted = version;
+    if (cloud?.conflict(doc.id)) status('저장 충돌 · 복사본 저장', true);
+  })();
+  try {
+    await saving;
+  } finally {
+    saving = null;
+  }
+  if (change !== persisted) await persist();
+}
+function saveFailure(err) {
+  status('저장 실패 · 다시 시도', true);
+  notice(err.message || '저장에 실패했습니다.');
+}
+function changed() {
+  change++;
+  status('저장 대기');
+  clearTimeout(timer);
+  timer = setTimeout(() => persist().catch(saveFailure), 420);
+}
+window.addEventListener('online', () => persist().catch(saveFailure));
+window.addEventListener('beforeunload', (event) => {
+  controls.finishEdit();
+  if (change !== persisted) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+function release() {
+  if (project) for (const p of project.pages) if (p.url) URL.revokeObjectURL(p.url);
+}
+function mount(next, index = 0) {
+  $('gallery-grid').replaceChildren();
+  $('example-grid').replaceChildren();
+  cards = [];
+  $('gallery').hidden = true;
+  $('workspace').hidden = false;
+  galleryRun++;
+  release();
+  project = next;
+  active = index;
+  tab = 'text';
+  zoom = 1;
+  historyFocus = false;
+  change = persisted = 0;
+  $('project-title').textContent = project.title;
+  status(project.savedAt ? (cloud ? '클라우드에 저장됨' : '이 브라우저에 저장됨') : '편집 중');
+  if (cloud?.conflict(project.id)) status('저장 충돌 · 복사본 저장', true);
+  editorLabels();
+  render();
+  window.scrollTo(0, 0);
+}
+async function openDocument(doc) {
+  const pages = await Promise.all(
+    doc.pages.map(async (row) =>
+      pageFrom(await window.HanpassDesignStorage.load(row.svgRef), row.name, row.svgRef),
+    ),
+  );
+  remember(doc);
+  cloud?.opened(doc);
+  mount({ id: doc.id, title: doc.title, pages, country: doc.country, savedAt: doc.updated });
+}
+function selectPage(index) {
+  controls.choose(null);
+  if (index < 0 || index >= project.pages.length) return;
+  active = index;
+  tab = 'text';
+  zoom = 1;
+  historyFocus = false;
+  render();
+}
+function render() {
+  controls.choose(null);
+  $('layer-list').replaceChildren();
+  const page = current();
+  shadow.replaceChildren(sheet, page.svg);
+  $('page-count').textContent = project.pages.length;
+  $('pages').replaceChildren();
+  project.pages.forEach((p, i) => {
+    const b = make('button', 'page-item');
+    b.setAttribute('aria-current', i === active ? 'true' : 'false');
+    b.setAttribute('aria-label', pad(i + 1) + ' ' + p.name);
+    const thumb = make('span', 'thumb');
+    const img = make('img');
+    img.alt = '';
+    img.src = p.url || thumbnail(p);
+    thumb.append(img);
+    const copy = make('span', 'page-copy');
+    copy.append(
+      make('small', '', (manager() ? 'ARTBOARD ' : T('카드') + ' ') + pad(i + 1)),
+      make('b', '', p.name),
+    );
+    b.append(thumb, copy);
+    b.onclick = () => selectPage(i);
+    $('pages').append(b);
+  });
+  $('board-label').textContent = pad(active + 1) + '  /  ' + page.name;
+  $('dimensions').textContent = page.width + ' × ' + page.height + ' px';
+  $('page-position').textContent = pad(active + 1) + ' / ' + pad(project.pages.length);
+  $('prev').disabled = active === 0;
+  $('next').disabled = active === project.pages.length - 1;
+  historyButtons();
+  resize();
+  inspector();
+  const strip = $('pages'),
+    item = strip.children[active];
+  const area = strip.getBoundingClientRect(),
+    position = item.getBoundingClientRect();
+  if (position.left < area.left || position.right > area.right) strip.scrollLeft += position.left - area.left;
+  if (position.top < area.top || position.bottom > area.bottom) strip.scrollTop += position.top - area.top;
+  document.querySelector('.props-scroll').scrollTop = 0;
+}
+function resize() {
+  if (!project) return;
+  const box = $('canvas-space'),
+    style = getComputedStyle(box),
+    p = current();
+  const availableW = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const availableH = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 23;
+  const scale = Math.max(0.015, Math.min(availableW / p.width, availableH / p.height)) * zoom;
+  $('artboard').style.width = Math.max(1, Math.floor(p.width * scale)) + 'px';
+  $('artboard').style.height = Math.max(1, Math.floor(p.height * scale)) + 'px';
+  $('zoom').textContent = Math.round(scale * 100) + '%';
+  $('zoom-in').disabled = zoom >= 3;
+  $('zoom-out').disabled = zoom <= 0.5;
+}
+new ResizeObserver(resize).observe($('canvas-space'));
+$('zoom').onclick = () => {
+  zoom = 1;
+  resize();
+};
+$('zoom-in').onclick = () => {
+  zoom = Math.min(3, zoom + 0.25);
+  resize();
+};
+$('zoom-out').onclick = () => {
+  zoom = Math.max(0.5, zoom - 0.25);
+  resize();
+};
+$('prev').onclick = () => selectPage(active - 1);
+$('next').onclick = () => selectPage(active + 1);
+function historyButtons() {
+  $('undo').disabled = !current().undo.length;
+  $('redo').disabled = !current().redo.length;
+}
+function snapshot() {
+  const p = current();
+  p.undo.push(serialize(p.svg));
+  if (p.undo.length > 20) p.undo.shift();
+  p.redo.length = 0;
+  historyButtons();
+}
+function updatePage() {
+  controls.position();
+  const page = current();
+  page.ref = null;
+  refreshFit();
+  $('pages').children[active].querySelector('img').src = thumbnail(page);
+  changed();
+}
+function restore(from, to) {
+  controls.choose(null);
+  const p = current();
+  if (!p[from].length) return;
+  p[to].push(serialize(p.svg));
+  p.svg = clean(p[from].pop()).svg;
+  historyFocus = false;
+  updatePage();
+  render();
+}
+$('undo').onclick = () => restore('undo', 'redo');
+$('redo').onclick = () => restore('redo', 'undo');
+const layerName = (el, index) =>
+  el.getAttribute('data-name') || el.id || T(tab === 'text' ? '텍스트' : '이미지') + ' ' + pad(index + 1);
+function layers(kind = tab) {
+  return [...current().svg.querySelectorAll(kind)].filter(
+    (el) =>
+      (manager() || !isLocked(el)) &&
+      !el.closest('clipPath,mask,pattern') &&
+      (!el.closest('defs,symbol') ||
+        kind === 'image' ||
+        (kind === 'text' && el.closest('[id]') && current().svg.querySelector('use'))),
+  );
+}
+function changeTab(kind) {
+  controls.choose(null);
+  tab = kind;
+  inspector();
+}
+$('text-tab').onclick = () => changeTab('text');
+$('image-tab').onclick = () => changeTab('image');
+const controls = canvasControls({
+  artboard: $('artboard'),
+  shadow,
+  manager,
+  selectField,
+  snapshot,
+  updatePage,
+  lock: toggleLock,
+  replaceImage(el) {
+    if (isLocked(el)) return;
+    if (tab !== 'image') selectField(el, el);
+    $('picture-' + layers('image').indexOf(el))?.click();
+  },
+  editText(el, target) {
+    const run = textRuns(el)[runIndex(el, target)];
+    return {
+      run,
+      value: readRun(run),
+      apply(value) {
+        if (!el.isConnected || isLocked(el)) return;
+        snapshot();
+        writeRun(run, value);
+        updatePage();
+        inspector();
+      },
+    };
+  },
+});
+function selectField(el, target, focus = true) {
+  if (tab !== el.localName) {
+    tab = el.localName;
+    inspector();
+  }
+  const field = $('layer-list').children[layers().indexOf(el)];
+  if (!field) return;
+  const input = tab === 'text' && !isLocked(el) && field.querySelectorAll('textarea')[runIndex(el, target)];
+  if (matchMedia('(min-width:791px)').matches) {
+    if (input && focus) {
+      input.focus({ preventScroll: true });
+      input.select();
+    }
+    const pane = document.querySelector('.props-scroll');
+    const area = pane.getBoundingClientRect();
+    const box = (input || field).getBoundingClientRect();
+    if (box.top < area.top || box.bottom > area.bottom) pane.scrollTop += box.top - area.top - 40;
+  }
+}
+function toggleLock(el) {
+  if (!manager()) return;
+  controls.choose(null);
+  snapshot();
+  if (isLocked(el)) el.removeAttribute('data-locked');
+  else el.setAttribute('data-locked', 'true');
+  inspector();
+  updatePage();
+  controls.choose(el);
+}
+function inspector() {
+  const currentTab = $('text-tab').getAttribute('aria-pressed') === 'true' ? 'text' : 'image';
+  const expanded = new Set();
+  if (currentTab === tab) {
+    for (const [i, field] of [...$('layer-list').children].entries())
+      if (field.querySelector('details[open]')) expanded.add(i);
+  }
+  const list = layers(),
+    textMode = tab === 'text';
+  $('image-tab').hidden = !layers('image').length;
+  $('text-tab').parentElement.hidden = $('image-tab').hidden;
+  $('text-tab').setAttribute('aria-pressed', String(textMode));
+  $('image-tab').setAttribute('aria-pressed', String(!textMode));
+  $('layer-heading').textContent = T(textMode ? '문구 편집' : '이미지 교체');
+  $('layer-count').textContent = list.length;
+  $('layer-list').replaceChildren();
+  if (!list.length) {
+    $('layer-list').append(
+      make(
+        'p',
+        'empty',
+        T(
+          textMode && current().svg.querySelector('text[data-locked="true"]')
+            ? '관리자가 문구를 잠갔습니다.'
+            : textMode
+              ? '편집 가능한 문구가 없습니다. Illustrator에서 문자를 윤곽선으로 변환하지 않고 내보내 주세요.'
+              : '이 아트보드에는 교체할 이미지가 없습니다.',
+        ),
+      ),
+    );
+    return;
+  }
+  list.forEach((el, index) => {
+    const fields = make('div', 'quick-field');
+    $('layer-list').append(fields);
+    const label = make('label', '', layerName(el, index));
+    const heading = make('div', 'field-heading');
+    heading.append(label);
+    fields.append(heading);
+    fields.onfocusin = () => controls.choose(el);
+    if (manager()) {
+      const locked = isLocked(el);
+      const button = make('button', 'field-lock');
+      button.title = T(locked ? '잠금 해제' : '잠금');
+      button.setAttribute('aria-label', label.textContent + ' ' + button.title);
+      button.innerHTML = icon(locked ? 'lock' : 'unlock');
+      button.onclick = () => toggleLock(el);
+      heading.append(button);
+      if (locked) {
+        fields.classList.add('locked');
+        button.append(button.title);
+        return;
+      }
+    }
+    if (textMode) {
+      textFields(el, fields, index, label);
+      fields.querySelector('details').open = expanded.has(index);
+    } else imageFields(el, fields, index);
+  });
+  refreshFit();
+}
+function textFields(el, fields, index, label) {
+  const suffix = index ? '-' + index : '';
+  const runs = textRuns(el);
+  for (const [i, node] of runs.entries()) {
+    const input = make('textarea');
+    input.rows = 1;
+    input.id = 'run-' + i + suffix;
+    input.value = readRun(node);
+    input.rows = Math.min(6, input.value.split('\n').length);
+    if (i === 0) label.htmlFor = input.id;
+    input.setAttribute('aria-label', label.textContent + (runs.length > 1 ? ' ' + (i + 1) : ''));
+    input.dir = 'auto';
+    input.onfocus = () => (historyFocus = false);
+    input.oninput = () => {
+      if (!historyFocus) {
+        snapshot();
+        historyFocus = true;
+      }
+      writeRun(node, input.value);
+      input.rows = Math.min(6, input.value.split('\n').length);
+
+      updatePage();
+    };
+    fields.append(input);
+  }
+  const details = make('details');
+  const row = make('div', 'style-row');
+  details.append(make('summary', '', T('글꼴과 서식')), row);
+  fields.append(details);
+  const sizeBox = make('div'),
+    colorBox = make('div');
+  row.append(sizeBox, colorBox);
+  const sizeLabel = make('label', '', T('글자 크기'));
+  sizeLabel.htmlFor = 'font-size' + suffix;
+  const frame = make('div', 'size-input');
+  const size = make('input');
+  size.type = 'number';
+  size.id = 'font-size' + suffix;
+  size.min = '1';
+  size.max = '2048';
+  const styled = runs[0].parentElement;
+  size.value = Math.round(parseFloat(getComputedStyle(styled).fontSize) || 16);
+  frame.append(size, make('span', '', 'px'));
+  sizeBox.append(sizeLabel, frame);
+  function styleAll(key, value) {
+    snapshot();
+    el.setAttribute(key, value);
+    for (const span of el.querySelectorAll('tspan'))
+      if (span.hasAttribute(key)) span.setAttribute(key, value);
+    updatePage();
+  }
+  size.onchange = () => {
+    if (!size.reportValidity() || !size.value) {
+      inspector();
+      return;
+    }
+    styleAll('font-size', size.value);
+  };
+  const colorLabel = make('label', '', T('글자 색상'));
+  colorLabel.htmlFor = 'font-color' + suffix;
+  const swatch = make('div', 'color-input');
+  const picker = make('input');
+  picker.type = 'color';
+  picker.id = 'font-color' + suffix;
+  const rgb = getComputedStyle(styled).fill.match(/^rgb[a]?\((\d+),\s*(\d+),\s*(\d+)/);
+  const hex = rgb
+    ? '#' +
+      rgb
+        .slice(1, 4)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('')
+    : '#000000';
+  picker.value = hex;
+  const value = make('span', '', rgb ? hex.toUpperCase() : T('혼합'));
+  swatch.append(picker, value);
+  colorBox.append(colorLabel, swatch);
+  picker.onchange = () => {
+    styleAll('fill', picker.value);
+    value.textContent = picker.value.toUpperCase();
+  };
+  typography(el, styled, details, styleAll);
+  const fit = make('div', 'fit-warning');
+  fit.id = 'text-overflow' + suffix;
+  fit.append(make('span', '', T('문구가 아트보드 밖으로 나갑니다.')));
+  const button = make('button', '', T('폭에 맞추기'));
+  fit.append(button);
+  const wrap = make('button', 'wrap-text', T('자동 줄바꿈'));
+  wrap.onclick = () => {
+    snapshot();
+    wrapRuns(el, $('artboard').getBoundingClientRect());
+    updatePage();
+    inspector();
+  };
+  fields.append(fit, wrap);
+  button.onclick = () => {
+    snapshot();
+    const spans = [...el.querySelectorAll('tspan[font-size]')];
+    const nodes = [el, ...spans].map((node) => ({
+      node,
+      size: parseFloat(getComputedStyle(node).fontSize) || 16,
+    }));
+    for (let factor = 0.96; outside(el) && factor > 0.02; factor *= 0.96) {
+      for (const entry of nodes)
+        entry.node.setAttribute('font-size', Math.max(1, entry.size * factor).toFixed(2));
+    }
+    updatePage();
+    inspector();
+  };
+}
+function typography(el, styled, details, styleAll) {
+  const style = getComputedStyle(styled);
+  const fonts = make('select', 'font-family');
+  fonts.setAttribute('aria-label', T('글꼴'));
+  const choices = new Map([
+    [style.fontFamily, style.fontFamily.split(',')[0].replace(/["']/g, '')],
+    ['Pretendard, sans-serif', 'Pretendard'],
+    ['Arial, sans-serif', 'Arial'],
+    ['sans-serif', T('고딕')],
+    ['serif', T('명조')],
+    ['monospace', T('고정폭')],
+  ]);
+  for (const [family, label] of choices) fonts.add(new Option(label, family));
+  fonts.onchange = () => styleAll('font-family', fonts.value);
+  const tools = make('div', 'text-tools');
+  details.children[0].after(fonts, tools);
+  function tool(label, content, pressed) {
+    const button = make('button');
+    button.title = T(label);
+    button.setAttribute('aria-label', button.title);
+    button.innerHTML = content;
+    button.setAttribute('aria-pressed', String(pressed));
+    tools.append(button);
+    return button;
+  }
+  const align = [];
+  for (const [anchor, label] of [
+    ['start', '왼쪽 정렬'],
+    ['middle', '가운데 정렬'],
+    ['end', '오른쪽 정렬'],
+  ]) {
+    const button = tool(label, icon(anchor), style.textAnchor === anchor);
+    align.push(button);
+    button.onclick = () => {
+      snapshot();
+      alignText(el, anchor);
+      updatePage();
+      for (const item of align) item.setAttribute('aria-pressed', String(item === button));
+    };
+  }
+  for (const [label, content, key, pressed, on] of [
+    ['굵게', '<b>B</b>', 'font-weight', Number(style.fontWeight) >= 600, 'bold'],
+    ['기울임', '<i>I</i>', 'font-style', style.fontStyle === 'italic', 'italic'],
+    [
+      '밑줄',
+      '<u>U</u>',
+      'text-decoration',
+      !!el.querySelector('[text-decoration="underline"]') ||
+        el.getAttribute('text-decoration') === 'underline',
+      'underline',
+    ],
+  ]) {
+    const button = tool(label, content, pressed);
+    button.onclick = () => {
+      const state = button.getAttribute('aria-pressed') !== 'true';
+      styleAll(key, state ? on : key === 'text-decoration' ? 'none' : 'normal');
+      button.setAttribute('aria-pressed', String(state));
+    };
+  }
+  const spacing = make('div', 'style-row');
+  details.append(spacing);
+  function number(label, value, min, max, step, apply) {
+    const field = make('label', '', T(label));
+    const input = make('input');
+    Object.assign(input, { type: 'number', min, max, step, value });
+    input.onchange = () => {
+      if (!input.value || !input.reportValidity()) return;
+      apply(input.valueAsNumber);
+    };
+    field.append(input);
+    spacing.append(field);
+  }
+  number('자간', parseFloat(style.letterSpacing) || 0, -100, 200, 'any', (value) =>
+    styleAll('letter-spacing', value),
+  );
+  const spacedLines = () =>
+    [...el.querySelectorAll('tspan[x][dy]')].filter((span) => parseFloat(span.getAttribute('dy')));
+  const lines = spacedLines();
+  if (lines.length) {
+    const dy = lines[0].getAttribute('dy');
+    const height = parseFloat(dy) / (dy.endsWith('em') ? 1 : parseFloat(getComputedStyle(lines[0]).fontSize));
+    number('행간', height.toFixed(2), 0.1, 10, 'any', (value) => {
+      snapshot();
+      for (const line of spacedLines()) line.setAttribute('dy', value + 'em');
+      updatePage();
+    });
+  }
+}
+function outside(el) {
+  const canvas = $('artboard').getBoundingClientRect(),
+    box = el.getBoundingClientRect();
+  return box.width > 0 && (box.left < canvas.left - 1 || box.right > canvas.right + 1);
+}
+function refreshFit() {
+  if (tab !== 'text') return;
+  const elements = layers();
+  for (const [i, field] of [...$('layer-list').children].entries()) {
+    const warning = field.querySelector('.fit-warning');
+    if (!warning) continue;
+    warning.hidden = !elements[i] || !outside(elements[i]);
+    field.querySelector('.wrap-text').hidden = warning.hidden;
+  }
+}
+function imageFields(el, fields, index) {
+  const preview = make('img', 'image-preview');
+  preview.alt = layerName(el, index);
+  const href = el.getAttribute('href') || '';
+  if (href.startsWith('data:image/')) {
+    preview.src = href;
+    fields.append(preview);
+  }
+  const input = make('input');
+  input.id = 'picture-' + index;
+  fields.querySelector('label').htmlFor = input.id;
+  input.type = 'file';
+  input.accept = 'image/jpeg,image/png,image/webp';
+  input.hidden = true;
+  const button = make('button', 'button', T('사진 선택'));
+  button.onclick = () => {
+    controls.choose(el);
+    input.click();
+  };
+  fields.append(
+    input,
+    button,
+    make('p', 'help-text', T('JPG, PNG, WebP · 원래 이미지 영역에 맞춰 교체합니다.')),
+  );
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const target = current();
+    try {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+        throw Error('JPG, PNG 또는 WebP 파일을 선택해 주세요.');
+      const source = await dataURL(file);
+      const check = new Image();
+      check.src = source;
+      await check.decode();
+      if (target !== current() || !el.isConnected || isLocked(el)) return;
+      snapshot();
+      el.setAttribute('href', source);
+      updatePage();
+      inspector();
+    } catch (e) {
+      notice(e.message || '이미지를 읽지 못했습니다.');
+    }
+  };
+}
+function dataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(Error('파일을 읽지 못했습니다.'));
+    r.readAsDataURL(blob);
+  });
+}
+function modal(title, markup) {
+  $('dialog-title').textContent = T(title);
+  $('dialog-body').innerHTML = markup;
+  chromeLabels($('dialog-body'))();
+  if (!$('dialog').open) $('dialog').showModal();
+  return $('dialog-body');
+}
+$('close-dialog').onclick = () => $('dialog').close();
+$('dialog').addEventListener('click', (e) => {
+  if (e.target === $('dialog') && !busy) $('dialog').close();
+});
+$('dialog').addEventListener('cancel', (e) => {
+  if (busy) e.preventDefault();
+});
+function dialogError(e) {
+  const out = $('dialog-body').querySelector('.error');
+  if (out) out.textContent = T(e.message) || '다시 시도해 주세요.';
+  else notice(e.message);
+}
+function action(label, operation) {
+  const button = make('button', 'button primary', T(label));
+  button.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    button.disabled = true;
+    $('close-dialog').disabled = true;
+    try {
+      await operation();
+    } catch (e) {
+      dialogError(e);
+    } finally {
+      busy = false;
+      button.disabled = false;
+      $('close-dialog').disabled = false;
+    }
+  };
+  return button;
+}
+
+function guide() {
+  modal(
+    'Illustrator 파일 준비',
+    '<ol class="guide-list"><li><b>아트보드 한 장이 카드 한 장입니다.</b><br>표지부터 순서대로 아트보드를 준비하세요.</li><li><b>SVG는 문자를 텍스트로 유지하세요.</b><br>내보내기에서 아트보드 사용, 이미지 포함, 프레젠테이션 속성을 선택하세요. 윤곽선 처리된 글자는 도형으로 유지됩니다.</li><li><b>AI는 PDF 호환 파일로 저장하세요.</b><br>여러 아트보드를 함께 가져옵니다. 문자 외의 그림은 배경으로 합쳐지므로 사진 교체가 필요할 때는 SVG를 사용하세요.</li><li><b>관리자가 공유하면 직원은 복사본을 편집합니다.</b><br>담당자 화면에서 국가와 템플릿을 선택하고 문구를 수정한 뒤 PNG로 내보내세요.</li></ol>',
+  );
+}
+$('guide').onclick = guide;
+$('ai-guide').onclick = guide;
+function importDialog(append = false, initialFiles = []) {
+  if (!manager()) return;
+  const body = modal(
+    append ? '아트보드 추가' : '디자인 가져오기',
+    '<p class="dialog-note">SVG 파일 여러 개 또는 PDF 호환 Illustrator 파일을 선택하세요. 파일명의 숫자 순서대로 추가합니다.</p><label class="dialog-field">카드뉴스 이름<input id="import-name" type="text" maxlength="120" placeholder="예: 첫 해외송금 가이드"></label><input hidden id="upload-files" type="file" accept=".svg,.ai,image/svg+xml" multiple><button class="drop" id="drop"><strong>파일 선택 또는 여기에 놓기</strong><small>SVG · Illustrator (.ai)</small></button><div id="file-list" class="help-text"></div><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+  );
+  if (append) body.querySelector('label').hidden = true;
+  let files = [];
+  function take(inputFiles) {
+    files = Array.from(inputFiles).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    $('file-list').textContent = files.map((f) => f.name).join(' · ');
+    if (files.length && !$('import-name').value)
+      $('import-name').value = files[0].name.replace(/\.[^.]+$/, '').slice(0, 120);
+  }
+  if (initialFiles.length) take(initialFiles);
+  $('drop').onclick = () => $('upload-files').click();
+  $('upload-files').onchange = (e) => take(e.target.files);
+  const drop = $('drop');
+  drop.ondragover = (e) => {
+    e.preventDefault();
+    drop.classList.add('drag');
+  };
+  drop.ondragleave = () => drop.classList.remove('drag');
+  drop.ondrop = (e) => {
+    e.preventDefault();
+    drop.classList.remove('drag');
+    take(e.dataTransfer.files);
+  };
+  body.querySelector('.dialog-actions').append(
+    action('가져오기', async () => {
+      if (!files.length) throw Error('가져올 파일을 선택해 주세요.');
+      const incoming = [];
+      for (const file of files) {
+        try {
+          const name = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
+          if (/\.ai$/i.test(file.name)) {
+            const { illustratorPages } = await import('./illustrator.js');
+            const sources = await illustratorPages(file);
+            sources.forEach((source, i) =>
+              incoming.push(pageFrom(source, sources.length > 1 ? name.slice(0, 115) + ' ' + (i + 1) : name)),
+            );
+          } else if (/\.svg$/i.test(file.name)) incoming.push(pageFrom(await file.text(), name));
+          else throw Error('SVG 또는 PDF 호환 AI 파일을 선택해 주세요.');
+        } catch (e) {
+          throw Error(file.name + ' · ' + e.message);
+        }
+      }
+      if (incoming.length + (append ? project.pages.length : 0) > 100)
+        throw Error('한 카드뉴스에는 최대 100장의 아트보드를 넣을 수 있습니다.');
+      await persist();
+      if (append) {
+        const index = project.pages.length;
+        project.pages.push(...incoming);
+        selectPage(index);
+      } else
+        mount({
+          id: crypto.randomUUID(),
+          title: $('import-name').value.trim() || '새 카드뉴스',
+          pages: incoming,
+        });
+      changed();
+      $('dialog').close();
+      notice(incoming.length + '장의 아트보드를 가져왔습니다.');
+    }),
+  );
+}
+$('import').onclick = () => $('source-files').click();
+$('source-files').onchange = (e) => {
+  if (e.target.files.length) importDialog(false, e.target.files);
+  e.target.value = '';
+};
+$('import').ondragover = (e) => {
+  e.preventDefault();
+  $('import').classList.add('drag');
+};
+$('import').ondragleave = () => $('import').classList.remove('drag');
+$('import').ondrop = (e) => {
+  e.preventDefault();
+  $('import').classList.remove('drag');
+  if (e.dataTransfer.files.length) importDialog(false, e.dataTransfer.files);
+};
+$('add').onclick = $('drop-add').onclick = () => importDialog(true);
+$('rename').onclick = () => {
+  const body = modal(
+    '작업 설정',
+    '<label class="dialog-field">카드뉴스 이름<input type="text" id="new-name" maxlength="120"></label><label class="dialog-field">현재 아트보드 이름<input type="text" id="board-name" maxlength="120"></label><label class="dialog-field">아트보드 순서<select id="board-order"></select></label><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+  );
+  $('board-name').parentElement.hidden = $('board-order').parentElement.hidden = !manager();
+  $('new-name').value = project.title;
+  $('board-name').value = current().name;
+  project.pages.forEach((p, i) => $('board-order').add(new Option(pad(i + 1) + ' · ' + p.name, i)));
+  $('board-order').value = active;
+  body.querySelector('.dialog-actions').append(
+    action('적용', () => {
+      if (!$('new-name').value.trim() || !$('board-name').value.trim()) throw Error('이름을 입력해 주세요.');
+      project.title = $('new-name').value.trim();
+      $('project-title').textContent = project.title;
+      const p = current();
+      p.name = $('board-name').value.trim();
+      const dest = Number($('board-order').value);
+      project.pages.splice(active, 1);
+      project.pages.splice(dest, 0, p);
+      active = dest;
+      render();
+      changed();
+      $('dialog').close();
+    }),
+  );
+};
+let exportFont;
+async function png(page) {
+  const { width, height } = page;
+  if (width * height > 24000000) throw Error('PNG는 2,400만 픽셀 이하까지 지원합니다. SVG로 내보내 주세요.');
+  const svg = page.svg.cloneNode(true);
+  if (serialize(svg).includes('Pretendard')) {
+    if (!exportFont) {
+      const res = await fetch('/assets/fonts/PretendardVariable.woff2');
+      if (!res.ok) throw Error('글꼴을 읽지 못했습니다.');
+      exportFont = await dataURL(await res.blob());
+    }
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent =
+      "@font-face{font-family:Pretendard;font-weight:100 900;src:url('" + exportFont + "') format('woff2')}";
+    svg.prepend(style);
+  }
+  const url = URL.createObjectURL(new Blob([serialize(svg)], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width);
+    canvas.height = Math.ceil(height);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw Error('PNG 변환에 실패했습니다.');
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function filename(text) {
+  return text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) || 'cardnews';
+}
+$('export').onclick = () => {
+  const body = modal(
+    '카드뉴스 내보내기',
+    '<label class="dialog-field">파일 형식<select id="format"><option value="png">PNG 이미지</option><option value="svg">편집 가능한 SVG</option></select></label><label class="dialog-field">아트보드 범위<select id="range"><option value="all">전체 아트보드</option><option value="current">현재 아트보드</option></select></label><p class="dialog-note">여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.</p><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+  );
+  body.querySelector('.dialog-actions').append(
+    action('다운로드', async () => {
+      const format = $('format').value,
+        pages = $('range').value === 'all' ? project.pages : [current()];
+      const files = [];
+      for (const page of pages) {
+        const blob =
+          format === 'png' ? await png(page) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
+        const name = pad(project.pages.indexOf(page) + 1) + '-' + filename(page.name) + '.' + format;
+        if (pages.length === 1) window.HanpassExport.download(blob, name);
+        else files.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      if (files.length)
+        window.HanpassExport.download(window.HanpassExport.zip(files), filename(project.title) + '.zip');
+      $('dialog').close();
+    }),
+  );
+};
+const sharedKey = 'hanpass-cardnews-templates-v1';
+async function request(path, options) {
+  const res = await fetch(path, { ...options, redirect: 'error' });
+  const body = await res.json();
+  if (!res.ok) throw Error(body.error || '요청을 처리하지 못했습니다.');
+  return body;
+}
+async function templateList() {
+  return cloud
+    ? (await request('/api/templates')).templates
+    : JSON.parse(localStorage.getItem(sharedKey) || '[]');
+}
+async function publishDialog() {
+  if (!manager() || !project) return;
+  const body = modal(
+    '직원에게 템플릿 공유',
+    '<p class="dialog-note">현재 아트보드를 공유 템플릿으로 등록합니다. 각국 직원은 자신의 복사본에서 문구와 이미지를 편집할 수 있습니다.</p><p class="help-text" id="scope"></p><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+  );
+  $('scope').textContent = T(
+    cloud
+      ? '공유 범위 · 로그인한 한패스 직원'
+      : '로컬 미리보기 · 이 브라우저에서 공유 흐름을 확인할 수 있습니다.',
+  );
+  const expected = templateList().then(
+    (value) => ({ value }),
+    (error) => ({ error }),
+  );
+  body.querySelector('.dialog-actions').append(
+    action('템플릿 공유', async () => {
+      const snapshot = await expected;
+      if (snapshot.error) throw snapshot.error;
+      const previous = snapshot.value.find((t) => t.id === project.id);
+      if (cloud?.conflict(project.id)) throw Error('저장 충돌을 해결한 뒤 공유해 주세요.');
+      if (!project.savedAt) changed();
+      await persist();
+      const doc = docs.find((d) => d.id === project.id);
+      if (!doc) throw Error('원본을 저장한 후 다시 시도해 주세요.');
+      if (cloud)
+        await request('/api/templates/' + doc.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ document: doc, revision: previous?.revision || 0 }),
+        });
+      else {
+        const templates = await templateList(),
+          existing = templates.find((t) => t.id === doc.id);
+        if (existing?.revision !== previous?.revision)
+          throw Error('공유 원본이 변경되었습니다. 창을 다시 열어 주세요.');
+        localStorage.setItem(
+          sharedKey,
+          JSON.stringify([
+            { ...doc, revision: (previous?.revision || 0) + 1, pageCount: doc.pages.length },
+            ...templates.filter((t) => t.id !== doc.id),
+          ]),
+        );
+      }
+      $('dialog').close();
+      notice('공유 템플릿에 등록했습니다.');
+    }),
+  );
+}
+$('publish').onclick = publishDialog;
+$('save-status').addEventListener('click', async () => {
+  if (cloud?.conflict(project.id)) {
+    const old = project.id;
+    project.id = crypto.randomUUID();
+    project.title += ' (복사본)';
+    $('project-title').textContent = project.title;
+    changed();
+    try {
+      await persist();
+      cloud.discardConflict(old);
+    } catch (e) {
+      saveFailure(e);
+    }
+  } else persist().catch(saveFailure);
+});
+
+const markets =
+  'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(
+    ' ',
+  );
+const countryKey = () => (cloud?.key || storageKey) + ':country';
+const marketName = (code) =>
+  new Intl.DisplayNames([document.documentElement.lang], { type: 'region' }).of(code);
+function countryOptions() {
+  if (adminPage) return;
+  const names = new Intl.DisplayNames([document.documentElement.lang], { type: 'region' });
+  const collator = new Intl.Collator(document.documentElement.lang);
+  const options = markets.map((code) => new Option(names.of(code), code));
+  options.sort((a, b) => collator.compare(a.text, b.text));
+  $('country').replaceChildren(new Option(T(section === 'mine' ? '전체 국가' : '국가 선택'), ''), ...options);
+  $('country').value = country;
+}
+function setCountry(value) {
+  country = markets.includes(value) ? value : '';
+  localStorage.setItem(countryKey(), country);
+  const url = new URL(location.href);
+  if (country) url.searchParams.set('country', country);
+  else url.searchParams.delete('country');
+  history.replaceState(null, '', url);
+}
+function editorLabels() {
+  $('back-label').textContent = T(adminPage ? '템플릿 관리' : section === 'mine' ? '내 작업' : '템플릿');
+  document.querySelector('.pages h2').textContent = T(adminPage ? '아트보드' : '카드');
+  $('market').hidden = adminPage || !$('workspace').hidden;
+  $('publish').hidden = $('add').hidden = $('drop-add').hidden = !manager();
+  document.querySelector('.page-foot').hidden = !manager();
+}
+function shell() {
+  document.body.dataset.role = workspace;
+  $('sections').hidden = adminPage;
+  $('guide').hidden = !adminPage;
+  $('admin-upload').hidden = !adminPage;
+  $('switch-view').hidden = !canPublish();
+  $('switch-view').href = adminPage ? '/studio' : '/admin';
+  $('switch-view').innerHTML = icon(adminPage ? 'left' : 'settings');
+  $('switch-view').append(T(adminPage ? '담당자 화면' : '관리자'));
+  if (project) countryOptions();
+  editorLabels();
+}
+
+async function readSource(item, images) {
+  if (item.svgRef) return window.HanpassDesignStorage.load(item.svgRef);
+  if (item.markup) {
+    if (!images.has(item.image)) {
+      const res = await fetch(item.image);
+      if (!res.ok) throw Error(T('이미지를 읽지 못했습니다.'));
+      images.set(item.image, await dataURL(await res.blob()));
+    }
+    return item.markup.replace('IMAGE', images.get(item.image));
+  }
+  const res = await fetch(item.source, { redirect: 'error' });
+  if (!res.ok) throw Error(T('템플릿을 다시 불러와 주세요.'));
+  return res.text();
+}
+async function editTemplate(entry) {
+  const doc = entry.pages ? entry : await request('/api/templates/' + entry.id);
+  const pages = [],
+    images = new Map();
+  for (const item of doc.pages) {
+    const source = await readSource(item, images);
+    pages.push(pageFrom(source, item.name, item.svgRef || null));
+  }
+  const suffix = country ? ' · ' + marketName(country) : '';
+  const title = doc.title.slice(0, 120 - suffix.length) + suffix;
+  // The new id is independent of both the template and any earlier translations.
+  mount({ id: crypto.randomUUID(), title, country: country || undefined, pages });
+}
+
+function matchesFilter(card) {
+  if (!card.title.toLocaleLowerCase().includes($('query').value.trim().toLocaleLowerCase())) return false;
+  return filter === 'all' || card.ratio === filter;
+}
+let cards = [];
+function showResults() {
+  const sorted = [...cards];
+  if ($('sort').value === 'title')
+    sorted.sort((a, b) => a.title.localeCompare(b.title, document.documentElement.lang));
+  const visible = sorted.filter(matchesFilter);
+  const main = visible.filter((c) => !c.separate),
+    samples = visible.filter((c) => c.separate);
+  $('gallery-grid').replaceChildren(...main.map((c) => c.el));
+  $('examples').hidden = !samples.length;
+  $('example-grid').replaceChildren(...samples.map((c) => c.el));
+  let message = '';
+  if (!visible.length) {
+    message = cards.length
+      ? '검색 조건에 맞는 카드뉴스가 없습니다.'
+      : section === 'mine'
+        ? '저장한 카드뉴스가 없습니다.'
+        : adminPage
+          ? '등록한 원본이 없습니다.'
+          : '등록된 공유 템플릿이 없습니다.';
+  }
+  $('gallery-state').textContent = T(message);
+}
+function galleryCard(entry, published, separate) {
+  const el = make('button', 'template');
+  const cover = make('span', 'cover'),
+    art = make('span', 'cover-art');
+  const count = make('span', 'cover-count');
+  count.innerHTML = icon('stack');
+  const total = entry.pageCount ?? entry.pages.length;
+  count.append(total + (document.documentElement.lang === 'en' ? (total === 1 ? ' page' : ' pages') : '장'));
+  cover.append(art, count);
+  const line = make('span', 'template-title'),
+    meta = make('small');
+  if (adminPage) {
+    meta.textContent = T(published ? '공유 중' : '초안');
+    if (published) meta.className = 'published';
+  } else if (entry.country) meta.textContent = marketName(entry.country);
+  line.append(make('b', '', entry.title), meta);
+  el.append(cover, line);
+  el.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    document.body.dataset.loading = 'true';
+    try {
+      if (section === 'shared') await editTemplate(entry);
+      else await openDocument(entry);
+    } catch (err) {
+      notice(err.message);
+    } finally {
+      busy = false;
+      document.body.dataset.loading = 'false';
+    }
+  };
+  const card = { title: entry.title, el, separate };
+  card.preview = async () => {
+    try {
+      const item = entry.pages?.[0] || {
+        source: '/api/templates/' + entry.id + '/pages/0?revision=' + entry.revision,
+      };
+      const { svg, width, height } = clean(await readSource(item, new Map()));
+      const root = art.attachShadow({ mode: 'closed' });
+      const styles = make('style');
+      styles.textContent = 'svg{display:block;width:100%;height:100%;pointer-events:none}';
+      root.append(styles, svg);
+      const ratio = width / height;
+      card.ratio =
+        Math.abs(ratio - 1) < 0.005 ? 'square' : Math.abs(ratio - 0.8) < 0.005 ? 'portrait' : 'other';
+      cover.style.aspectRatio = width + ' / ' + height;
+      if (!meta.textContent)
+        meta.textContent =
+          card.ratio === 'square'
+            ? '1:1'
+            : card.ratio === 'portrait'
+              ? '4:5'
+              : Math.round(width) + ' × ' + Math.round(height);
+    } catch {
+      art.textContent = T('미리보기를 불러오지 못했습니다.');
+    }
+  };
+  return card;
+}
+async function gallery(target) {
+  controls.choose(null);
+  await persist();
+  const run = ++galleryRun;
+  section = target;
+  release();
+  project = null;
+  shadow.replaceChildren(sheet);
+  $('layer-list').replaceChildren();
+  $('pages').replaceChildren();
+  countryOptions();
+  $('workspace').hidden = true;
+  $('gallery').hidden = false;
+  $('market').hidden = adminPage;
+  $('gallery-grid').replaceChildren();
+  $('example-grid').replaceChildren();
+  $('examples').hidden = true;
+  $('gallery-state').textContent = T('불러오는 중');
+  $('query').value = '';
+  $('query').placeholder = T(section === 'mine' ? '내 작업 검색' : '템플릿 검색');
+  $('shared').setAttribute('aria-current', String(section === 'shared'));
+  $('library').setAttribute('aria-current', String(section === 'mine'));
+  $('catalog-title').textContent = T(
+    adminPage ? '템플릿 관리' : section === 'mine' ? '내 작업' : '카드뉴스 템플릿',
+  );
+  document.title = $('catalog-title').textContent + ' · Hanpass Studio';
+  filter = 'all';
+  cards = [];
+  for (const button of $('filters').children)
+    button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+  const url = new URL(location.href);
+  url.hash = section === 'mine' ? 'mine' : '';
+  history.replaceState(null, '', url);
+  window.scrollTo(0, 0);
+  try {
+    const shared = section === 'mine' && !canPublish() ? [] : await templateList();
+    const published = new Set(shared.map((t) => t.id));
+    let list = shared;
+    if (section !== 'shared') {
+      const stored = cloud ? await cloud.load() : JSON.parse(localStorage.getItem(storageKey) || '[]');
+      list = stored.filter((doc) => {
+        const role = doc.workspace || (published.has(doc.id) ? 'admin' : 'staff');
+        if (doc.kind !== 'cardnews' || role !== workspace) return false;
+        return adminPage || !country || doc.country === country;
+      });
+    }
+    if (run !== galleryRun) return;
+    cards = list.map((doc) => galleryCard(doc, published.has(doc.id), false));
+    if (!cloud && section === 'shared') {
+      for (const sample of sampleTemplates()) cards.push(galleryCard(sample, false, shared.length > 0));
+    }
+    showResults();
+    let index = 0;
+    async function worker() {
+      while (run === galleryRun && index < cards.length) {
+        const card = cards[index++];
+        await card.preview();
+        if (run === galleryRun && filter !== 'all') showResults();
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, worker));
+  } catch (e) {
+    if (run === galleryRun) $('gallery-state').textContent = e.message;
+  }
+}
+function navigate(target) {
+  if (!busy) gallery(target).catch(saveFailure);
+}
+$('query').oninput = showResults;
+$('sort').onchange = showResults;
+for (const button of $('filters').children)
+  button.onclick = () => {
+    filter = button.dataset.filter;
+    for (const item of $('filters').children) item.setAttribute('aria-pressed', String(item === button));
+    showResults();
+  };
+$('country').onchange = () => {
+  setCountry($('country').value);
+  if (section === 'mine') navigate(section);
+};
+$('shared').onclick = () => navigate('shared');
+$('library').onclick = () => navigate('mine');
+$('back').onclick = () => navigate(section);
+for (const link of document.querySelectorAll('a.brand,#switch-view')) {
+  link.onclick = async (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (busy) return;
+    try {
+      await persist();
+      location.assign(link.href);
+    } catch (err) {
+      saveFailure(err);
+    }
+  };
+}
+$('language').onchange = () => {
+  document.documentElement.lang = $('language').value;
+  localStorage.setItem('hanpass-cardnews-language', $('language').value);
+  translateShell();
+  shell();
+  status(lastStatus, statusError);
+  if (project) render();
+  else navigate(section);
+};
+async function start() {
+  try {
+    cloud = await window.HanpassCloud;
+    if (adminPage && !canPublish()) {
+      location.replace('/studio');
+      return;
+    }
+    if (!adminPage)
+      setCountry(new URLSearchParams(location.search).get('country') ?? localStorage.getItem(countryKey()));
+    shell();
+    if (cloud) {
+      docs = await cloud.load();
+      cloud.listen((message, doc, result, source) => {
+        if (project && (!source || source.id === project.id) && change === persisted)
+          status(message, message.includes('충돌') || message.includes('다른 창'));
+      });
+    }
+    await gallery(section);
+    $('desk').setAttribute('aria-busy', 'false');
+  } catch (e) {
+    const body = modal(
+      '작업을 불러오지 못했습니다.',
+      '<p class="error"></p><div class="dialog-actions"></div>',
+    );
+    dialogError(e);
+    body.querySelector('.dialog-actions').append(action('다시 불러오기', () => location.reload()));
+  }
+}
+start();

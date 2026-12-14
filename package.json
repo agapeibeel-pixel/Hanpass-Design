@@ -10,7 +10,8 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "jose": "^6.1.0"
+    "jose": "^6.1.0",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "wrangler": "^4.144.0"

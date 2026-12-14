@@ -17,17 +17,17 @@ test('client loads server data and sends the correct revision',async()=>{
   const sent=[];const b=boot(async(url,options)=>{if(!options?.method)return Response.json({projects:[{document:doc,revision:3}]});sent.push(JSON.parse(options.body));return Response.json({revision:4})});
   const client=await b.ready;assert.equal((await client.load()).length,1);client.save({...doc,title:'수정'});await tick();
   assert.equal(sent[0].revision,3);assert.equal(sent[0].document.title,'수정');
-  assert.equal(b.storage.get('hanpass-cloud:one@hanpass.com:pending'),'{}');
+  assert.equal(b.storage.get('hanpass-cardnews-cloud:one@hanpass.com:pending'),'{}');
 });
 test('failed network save survives reload in a per-user pending queue',async()=>{
   const b=boot(async(url,options)=>{if(!options?.method)return Response.json({projects:[]});throw Error('offline')});
   const client=await b.ready;await client.load();client.save(doc);await tick();
-  const queue=JSON.parse(b.storage.get('hanpass-cloud:one@hanpass.com:pending'));assert.equal(queue[doc.id].document.title,doc.title);
+  const queue=JSON.parse(b.storage.get('hanpass-cardnews-cloud:one@hanpass.com:pending'));assert.equal(queue[doc.id].document.title,doc.title);
   const reloaded=await boot(async()=>Response.json({projects:[]}),b.storage).ready;
   assert.equal((await reloaded.load())[0].title,doc.title);
 });
 test('client keeps conflict data instead of overwriting the server',async()=>{
   let writes=0;const b=boot(async(url,options)=>{if(!options?.method)return Response.json({projects:[]});writes++;return Response.json({error:'conflict'},{status:409})});
   const client=await b.ready;await client.load();client.save(doc);await tick();client.save({...doc,title:'또 수정'});await tick();
-  assert.equal(writes,1);const queue=JSON.parse(b.storage.get('hanpass-cloud:one@hanpass.com:pending'));assert.equal(queue[doc.id].blocked,true);assert.equal(queue[doc.id].document.title,'또 수정');
+  assert.equal(writes,1);const queue=JSON.parse(b.storage.get('hanpass-cardnews-cloud:one@hanpass.com:pending'));assert.equal(queue[doc.id].blocked,true);assert.equal(queue[doc.id].document.title,'또 수정');
 });

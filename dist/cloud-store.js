@@ -4,8 +4,8 @@ window.HanpassCloud=(async()=>{
   let session;
   try{const r=await fetch('/api/session',{redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();session=await r.json();if(session.storage!=='cloudflare')throw Error()}
   catch{if(local)return null;throw Error('팀 로그인 또는 서버 연결을 확인한 뒤 새로고침해 주세요.')}
-  const key='hanpass-cloud:'+session.email, revisions={}, pending=JSON.parse(localStorage.getItem(key+':pending')||'{}');
-  const uploaded=new Map(), fingerprints=new Map();let running=false,listener=()=>{},retry;
+  const key='hanpass-cardnews-cloud:'+session.email, revisions={}, pending=JSON.parse(localStorage.getItem(key+':pending')||'{}');
+  const fingerprints=new Map(), listed=new Map();let running=false,listener=()=>{},retry;
   const fingerprint=d=>JSON.stringify({...d,updated:0});
   async function request(url,options={}){
     const r=await fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -18,24 +18,16 @@ window.HanpassCloud=(async()=>{
     try{
       for(const id of Object.keys(pending)){
         const item=pending[id];if(item.blocked)continue;
-        listener('클라우드에 저장 중…');
+        listener('클라우드에 저장 중…',null,null,item.document);
         const doc=structuredClone(item.document);
         try{
-          if(doc.image?.startsWith('data:')){
-            const source=doc.image;
-            if(!uploaded.has(source)){
-              const blob=await (await fetch(source)).blob();
-              const asset=await request('/api/assets',{method:'POST',headers:{'Content-Type':blob.type},body:blob});uploaded.set(source,asset.url);
-            }
-            doc.image=uploaded.get(source);
-          }
           const result=await request('/api/projects/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({document:doc,revision:item.revision})});
           revisions[id]=result.revision;
           if(pending[id]===item)delete pending[id];else pending[id].revision=result.revision;
           if(!pending[id])fingerprints.set(id,fingerprint(doc));persist();listener('클라우드에 저장됨',doc,result,item.document);
         }catch(e){
-          if(e.status===409){item.blocked=true;persist();listener('저장 충돌 · 복사해서 만들기로 보관해 주세요.');continue}
-          listener('클라우드 저장 대기 · 이 브라우저에 보관 중');retry=setTimeout(run,15000);break;
+          if(e.status===409){if(pending[id])pending[id].blocked=true;persist();listener('다른 창에서 수정됨 · 복사본 저장',null,null,item.document);continue}
+          listener('클라우드 저장 대기 · 이 브라우저에 보관 중',null,null,item.document);retry=setTimeout(run,15000);break;
         }
       }
     }finally{running=false;if(Object.values(pending).some(x=>!x.blocked)&&!retry)retry=setTimeout(run,1000)}
@@ -43,17 +35,22 @@ window.HanpassCloud=(async()=>{
   addEventListener('online',run);
   addEventListener('beforeunload',e=>{if(Object.keys(pending).length){e.preventDefault();e.returnValue=''}});
   return {
-    email:session.email,key,
-    async upload(file){
-      const asset=await request('/api/assets',{method:'POST',headers:{'Content-Type':file.type},body:file});
-      return asset.url;
-    },
+    email:session.email,role:session.role,key,
+    conflict(id){return Boolean(pending[id]?.blocked)},
+    discardConflict(id){if(pending[id]?.blocked){delete pending[id];persist()}},
     async load(){
-      const data=await request('/api/projects');
-      for(const row of data.projects){revisions[row.document.id]=row.revision;fingerprints.set(row.document.id,fingerprint(row.document))}
+      const data=await request('/api/projects?kind=cardnews');
+      for(const row of data.projects){
+        const id=row.document.id;listed.set(id,row);
+        if(revisions[id]===undefined){revisions[id]=row.revision;fingerprints.set(id,fingerprint(row.document))}
+      }
       const docs=new Map(data.projects.map(row=>[row.document.id,row.document]));
       for(const [id,item] of Object.entries(pending))docs.set(id,item.document);
       return [...docs.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
+    },
+    opened(doc){
+      const row=listed.get(doc.id);
+      if(row&&!pending[doc.id]&&row.document.updated===doc.updated){revisions[doc.id]=row.revision;fingerprints.set(doc.id,fingerprint(doc))}
     },
     listen(fn){listener=fn;run()},
     save(document){
