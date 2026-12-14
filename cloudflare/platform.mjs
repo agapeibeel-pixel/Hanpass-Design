@@ -1,5 +1,5 @@
 import {templates,isAdmin} from './templates.mjs';
-import {landing} from './landing.mjs';
+import {landing,introAssets} from './landing.mjs';
 import {createRemoteJWKSet, jwtVerify} from 'jose';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,6 +101,8 @@ export default {async fetch(req,env){
   try{
     const url=new URL(req.url);
     if(['/', '/index.html'].includes(url.pathname)&&['GET','HEAD'].includes(req.method))return new Response(req.method==='HEAD'?null:landing,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin'}});
+
+    if(introAssets.has(url.pathname) && ['GET','HEAD'].includes(req.method))return env.ASSETS.fetch(req);
 
     const adminPage=['/admin','/admin/'].includes(url.pathname);
     // The existing Access application starts interactive sign-in on /studio.

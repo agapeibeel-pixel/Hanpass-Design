@@ -1,4 +1,5 @@
 import './scripts/prepare-pdf.mjs';
+import {landing} from './cloudflare/landing.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -10,7 +11,11 @@ http.createServer(async(req,res)=>{try{
    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({storage:'local'}));
    return;
  }
- const entry=['/','/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
+ if(pathname==='/'||pathname==='/index.html'){
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(req.method==='HEAD'?undefined:landing);
+   return;
+ }
+ const entry=['/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
  const target=path.resolve(root,'.'+entry);
  if(!target.startsWith(root+path.sep)){res.writeHead(403).end();return}
  const bytes=await readFile(target);

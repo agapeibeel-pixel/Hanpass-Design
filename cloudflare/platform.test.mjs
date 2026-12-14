@@ -119,3 +119,38 @@ test('Workers Builds can start on a projects-only database before migration 0002
     assert.equal((await (await api(request('/api/templates'),env,staff)).json()).templates.length,1);
   }
 });
+
+test('the home page serves only its public media, leaving studio files and APIs behind Access',async()=>{
+  const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com',
+    ASSETS:{fetch:async req=>new Response(new URL(req.url).pathname)}};
+  const html=await (await worker.fetch(request('/'),env)).text();
+  assert.match(html,/id="hieut"/);
+  for(const path of ['/intro/intro.css','/intro/intro.js','/intro/motion.wasm','/intro/hanpass.svg','/intro/team.webp','/intro/design.webp','/intro/seoul.webp','/assets/fonts/PretendardVariable.woff2']){
+    assert.equal(await (await worker.fetch(request(path),env)).text(),path);
+    assert.ok(readFileSync(new URL('../dist'+path,import.meta.url)).length);
+  }
+  for(const path of ['/intro/private.svg','/studio','/api/templates','/card-studio.js','/assets/cardnews/01-cover.svg']){
+    assert.equal((await worker.fetch(request(path),env)).status,401);
+  }
+});
+
+test('the C++ intro advances on playback, pauses, and settles after a swipe',async()=>{
+  const bytes=readFileSync(new URL('../dist/intro/motion.wasm',import.meta.url));
+  const {instance:{exports:motion}}=await WebAssembly.instantiate(bytes);
+  motion.begin_scene(0);
+  for(let i=0;i<240;i++)motion.advance(1/60,1,0,0,1);
+  assert.ok(Math.abs(motion.timeline()-.5)<.0001);
+  assert.ok(motion.zoom(0)>motion.zoom(1));
+  const progress=motion.timeline();
+  motion.advance(1/60,0,0,1,0);
+  assert.equal(motion.timeline(),progress);
+  assert.ok(motion.offset()>0);
+  assert.equal(motion.direction(.02,0),0);
+  assert.equal(motion.direction(-.3,0),1);
+  assert.equal(motion.direction(.02,1),-1);
+  motion.begin_scene(2);
+  assert.equal(motion.timeline(),0);
+  for(let i=0;i<120;i++)motion.advance(1/60,0,0,0,1);
+  assert.ok(Math.abs(motion.offset())<.0001);
+  assert.ok(motion.emphasis(2)>.99 && motion.emphasis(0)<.01);
+});
