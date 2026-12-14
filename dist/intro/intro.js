@@ -1,3 +1,5 @@
+import { applyTheme } from '/vendor/seed/hanpass.js';
+applyTheme();
 const $ = (selector) => document.querySelector(selector);
 const hero = $('.hero'),
   play = $('#play'),

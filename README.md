@@ -17,6 +17,13 @@
 - AI는 **PDF 호환 파일 만들기**를 켜서 저장합니다. 브라우저의 PDF.js가 아트보드마다 읽을 수 있는 텍스트를 추출하고 나머지 그림을 한 장의 배경으로 렌더링합니다. 가져온 AI 문구는 대체 글꼴로 표시될 수 있고 복잡한 클리핑·혼합 효과와 요소 순서가 달라질 수 있습니다. 공유 전 미리보기를 확인하세요.
 - 예시의 인물 사진은 새로 생성한 이미지이며 휴대폰과 신분증은 설명용 그래픽입니다.
 
+## 한패스 디자인 시스템
+
+- 관리자 **작업 가이드**에서 **한패스 디자인 시스템 보기**를 누르면 `/design-system`이 열립니다. 여기에서 색상 복사, 버튼·배지·필터·편집 탭, 입력란, 글자 크기와 간격을 확인할 수 있습니다. 팀 환경에서는 직원 인증이 필요합니다.
+- `dist/hanpass.css`는 한패스 블루 `#134BD0`, 네이비 `#0B1733`, 레드 `#DC1734`와 당근 SEED의 의미별 색상, 간격, 모서리, 타이포그래피를 연결합니다. 웹 화면의 테마는 업로드한 카드 원본과 내보내기 파일에 적용되지 않습니다.
+- `ui/hanpass.js`는 공식 [SEED Design](https://github.com/daangn/seed-design)의 Action Button, Chip, Badge, Segmented Control을 사용합니다. 고정 요소에는 `data-action="brandSolid"`, `data-badge="positive"` 같은 속성을 지정하고 `applyTheme()`를 호출합니다. 동적 요소에는 `actionStyle()`, `badgeStyle()`을 사용합니다.
+- 개발 서버 시작과 빌드 시 `scripts/prepare-assets.mjs`가 SEED 및 PDF.js를 준비합니다. 공통 컴포넌트를 바꾼 경우 `node scripts/prepare-seed.mjs`로 번들과 Apache 2.0 고지를 갱신합니다. 생성된 `dist/vendor/seed/`는 직접 수정하지 마세요.
+
 ## 로컬 실행
 
 Node.js 22.13 이상 또는 24 이상에서 실행합니다.

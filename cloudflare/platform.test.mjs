@@ -125,11 +125,11 @@ test('the home page serves only its public media, leaving studio files and APIs 
     ASSETS:{fetch:async req=>new Response(new URL(req.url).pathname)}};
   const html=await (await worker.fetch(request('/'),env)).text();
   assert.match(html,/id="hieut"/);
-  for(const path of ['/intro/intro.css','/intro/intro.js','/intro/motion.wasm','/intro/hanpass.svg','/intro/team.webp','/intro/design.webp','/intro/seoul.webp','/assets/fonts/PretendardVariable.woff2']){
+  for(const path of ['/hanpass.css','/vendor/seed/hanpass.css','/vendor/seed/hanpass.js','/vendor/seed/LICENSE.txt','/vendor/seed/NOTICE.txt','/assets/studio-mark.svg','/intro/intro.css','/intro/intro.js','/intro/motion.wasm','/intro/hanpass.svg','/intro/team.webp','/intro/design.webp','/intro/seoul.webp','/assets/fonts/PretendardVariable.woff2']){
     assert.equal(await (await worker.fetch(request(path),env)).text(),path);
     assert.ok(readFileSync(new URL('../dist'+path,import.meta.url)).length);
   }
-  for(const path of ['/intro/private.svg','/studio','/api/templates','/card-studio.js','/assets/cardnews/01-cover.svg']){
+  for(const path of ['/design-system','/design-system.html','/design-system.js','/vendor/seed/private.js','/intro/private.svg','/studio','/api/templates','/card-studio.js','/assets/cardnews/01-cover.svg']){
     assert.equal((await worker.fetch(request(path),env)).status,401);
   }
 });

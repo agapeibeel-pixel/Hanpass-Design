@@ -1,45 +1,7 @@
-@font-face {
-  font-family: Pretendard;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/assets/fonts/PretendardVariable.woff2') format('woff2');
-}
-* {
-  box-sizing: border-box;
-}
-[hidden] {
-  display: none !important;
-}
 :root {
   --margin: clamp(16px, 1.8vw, 36px);
-  --head: clamp(72px, 6.2vw, 96px);
-  --blue: #134bd0;
-  --ink: #161e2e;
-  --side: max(6vw, (100vw - 1410px)/2);
-  font-family: Pretendard, system-ui, sans-serif;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-}
-body,
-h1,
-h2,
-p {
-  margin: 0;
-}
-button,
-select,
-a {
-  font: inherit;
-  letter-spacing: inherit;
-  cursor: pointer;
-  color: inherit;
-  -webkit-tap-highlight-color: transparent;
-}
-button,
-select {
-  border: none;
-  padding: 0;
-  background: none;
+  --head: var(--header);
+  --side: var(--gutter);
 }
 button,
 a,
@@ -65,7 +27,7 @@ svg {
 }
 :focus-visible,
 .language:focus-within {
-  outline: 3px solid #589dff;
+  outline: 3px solid var(--ring);
   outline-offset: 4px;
 }
 header {
@@ -80,28 +42,19 @@ header {
 }
 .brand {
   justify-self: start;
-  gap: 7px;
-  line-height: 1;
-  font-size: clamp(21px, 1.65vw, 28px);
-  font-weight: 660;
-  letter-spacing: -0.048em;
-}
-.brand img {
-  width: clamp(119px, 9.45vw, 164px);
-  display: block;
 }
 nav {
   gap: clamp(28px, 3.1vw, 54px);
   font-size: 16px;
   font-weight: 560;
-  color: #303844;
+  color: var(--secondary);
 }
 nav > * {
   min-height: 44px;
 }
 nav > *:hover,
 .language:hover {
-  color: var(--blue);
+  color: var(--accent);
 }
 .account {
   gap: 26px;
@@ -138,15 +91,6 @@ nav > *:hover,
 :lang(en) .language select {
   width: 95px;
 }
-.login {
-  background: #f1f4f8;
-  padding: 11px 20px;
-  border-radius: 12px;
-  transition: background 0.2s;
-}
-.login:hover {
-  background: #e5e9f0;
-}
 #menu {
   display: none;
 }
@@ -159,7 +103,7 @@ nav > *:hover,
   isolation: isolate;
   overflow: hidden;
   border-radius: clamp(28px, 3vw, 58px);
-  background: var(--blue);
+  background: var(--accent);
   color: white;
   user-select: none;
   touch-action: pan-y pinch-zoom;
@@ -261,7 +205,7 @@ h1 span {
   word-break: keep-all;
   max-width: 37vw;
   text-wrap: balance;
-  color: #edf5ff;
+  color: var(--hp-blue-50);
 }
 .start {
   margin-top: clamp(30px, 4.6vh, 56px);
@@ -271,7 +215,7 @@ h1 span {
   padding: 0 clamp(24px, 2vw, 38px);
   border-radius: 100px;
   background: white;
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 675;
   font-size: clamp(17px, 1.3vw, 23px);
   transition:
@@ -283,9 +227,9 @@ h1 span {
   height: 1.35em;
   transition: transform 0.25s;
 }
-.start:hover {
+.hero .start:hover {
   transform: translateY(-2px);
-  background: #f1f7ff;
+  background: var(--selected);
 }
 .start:hover svg {
   transform: translateX(4px);
@@ -361,21 +305,16 @@ h1 span {
   outline-color: white;
 }
 dialog {
-  border: none;
-  border-radius: 26px;
   width: min(460px, 92vw);
-  padding: 34px;
-  color: var(--ink);
 }
 dialog::backdrop {
-  background: #08152680;
   backdrop-filter: blur(6px);
 }
 dialog form {
   float: right;
 }
 dialog h2 {
-  font-size: 26px;
+  font-size: var(--seed-font-size-t7);
   letter-spacing: -0.04em;
 }
 dialog ol {
@@ -396,8 +335,8 @@ dialog li::before {
   content: counter(step);
   display: grid;
   place-items: center;
-  background: #eaf2ff;
-  color: var(--blue);
+  background: var(--selected);
+  color: var(--accent);
   font-weight: 700;
   position: absolute;
   top: 0;
@@ -408,11 +347,14 @@ dialog li::before {
 }
 dialog p {
   font-size: 15px;
-  color: #596479;
+  color: var(--muted);
   margin-top: 4px;
 }
 dialog .start {
-  background: var(--blue);
+  border-radius: var(--control-radius);
+  background: var(--accent);
+  font-size: var(--seed-font-size-t6);
+  min-height: 52px;
   color: white;
   width: 100%;
   margin: 0;
@@ -646,4 +588,8 @@ dialog .start {
   * {
     transition: none !important;
   }
+}
+
+.hero :focus-visible {
+  outline-color: white;
 }

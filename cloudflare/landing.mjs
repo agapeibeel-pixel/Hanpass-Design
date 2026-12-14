@@ -1,5 +1,11 @@
 // Keep public artwork separate from the authenticated studio and its API.
 export const introAssets = new Set([
+  '/assets/studio-mark.svg',
+  '/vendor/seed/hanpass.css',
+  '/vendor/seed/hanpass.js',
+  '/vendor/seed/LICENSE.txt',
+  '/vendor/seed/NOTICE.txt',
+  '/hanpass.css',
   '/intro/intro.css',
   '/intro/intro.js',
   '/intro/motion.wasm',
@@ -17,14 +23,17 @@ const chevron = icon('<path d="m9 5 7 7-7 7"/>');
 const close = icon('<path d="m6 6 12 12M6 18 18 6"/>');
 
 export const landing = `<!doctype html>
-<html lang="ko">
+<html lang="ko" data-seed-color-mode="light-only">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>한패스 디자인 스튜디오 · Hanpass Design</title>
   <link rel="preload" href="/intro/seoul.webp" as="image" fetchpriority="high">
   <link rel="preload" href="/assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/intro/intro.css">
+  <link rel="icon" type="image/svg+xml" href="/assets/studio-mark.svg">
+  <link rel="stylesheet" href="/vendor/seed/hanpass.css" />
+    <link rel="stylesheet" href="/hanpass.css" />
+    <link rel="stylesheet" href="/intro/intro.css">
   <script type="module" src="/intro/intro.js"></script>
 </head>
 <body>
@@ -41,7 +50,7 @@ export const landing = `<!doctype html>
         <select id="language" aria-label="언어 / Language"><option value="ko">한국어</option><option value="en">English</option></select>
         ${chevron}
       </label>
-      <a class="login" data-en="Sign in" href="/studio">로그인</a>
+      <a class="login" data-action="neutralWeak" data-en="Sign in" href="/studio">로그인</a>
       <button id="menu" aria-expanded="false" aria-controls="links" aria-label="메뉴" data-label="Menu">
         ${icon('<path d="M3 6h18M3 12h18M3 18h18"/>')}${close}
       </button>
@@ -75,7 +84,7 @@ export const landing = `<!doctype html>
           <p data-en="Download a single card or export the whole series in one go.">현재 카드 한 장이나 전체를 내려받을 수 있어요.</p>
         </section>
       </div>
-      <a class="start" href="/studio"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>
+      <a data-action="neutralWeak" data-size="large" class="start" href="/studio"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>
     </div>
     <div class="controls">
       <div class="counter">
@@ -101,7 +110,7 @@ export const landing = `<!doctype html>
       <li><b data-en="Edit text and photos">문구와 사진 편집</b><p data-en="Double-click text or tap Edit text. Select a photo to replace it. Locked elements stay in place.">문구를 더블클릭하거나 문구 편집을 누르세요. 사진을 누르면 교체할 수 있어요. 잠긴 요소는 유지돼요.</p></li>
       <li><b data-en="Export your cards">내보내기</b><p data-en="Changes save automatically. Export one or all cards as PNG or SVG.">수정한 내용은 자동 저장돼요. 내보내기에서 현재 카드나 전체 카드를 PNG 또는 SVG로 받으세요.</p></li>
     </ol>
-    <a href="/studio" class="start"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>
+    <a href="/studio" data-action="brandSolid" data-size="large" class="start"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>
   </dialog>
 </body>
 </html>`;

@@ -1,3 +1,4 @@
+import { applyTheme, actionStyle, badgeStyle } from '/vendor/seed/hanpass.js';
 import { canvasControls, isLocked } from './canvas-controls.js';
 import { textRuns, runIndex, readRun, writeRun, wrapRuns, alignText } from './card-text.js';
 import { clean, serialize } from './card-svg.js';
@@ -8,6 +9,7 @@ import { icon } from './card-icons.js';
 const $ = (id) => document.getElementById(id);
 document.documentElement.lang = localStorage.getItem('hanpass-cardnews-language') === 'en' ? 'en' : 'ko';
 $('language').value = document.documentElement.lang;
+applyTheme();
 const translateShell = chromeLabels(document.body);
 translateShell();
 const make = (tag, cls, value) => {
@@ -33,7 +35,7 @@ sheet.textContent = `
   :host{display:block}
   :host>svg{display:block;width:100%;height:100%;user-select:none}
   text, image {cursor:move;touch-action:none}
-  text:hover, image:hover {outline:1px dashed #48e2dc}
+  text:hover, image:hover {outline:1px dashed var(--ring)}
   [data-locked="true"] {cursor:default;outline:none!important;touch-action:auto}
 `;
 shadow.append(sheet);
@@ -664,7 +666,7 @@ function imageFields(el, fields, index) {
   input.type = 'file';
   input.accept = 'image/jpeg,image/png,image/webp';
   input.hidden = true;
-  const button = make('button', 'button', T('사진 선택'));
+  const button = actionStyle(make('button', 'button', T('사진 선택')), 'neutralOutline');
   button.onclick = () => {
     controls.choose(el);
     input.click();
@@ -723,7 +725,7 @@ function dialogError(e) {
   else notice(e.message);
 }
 function action(label, operation) {
-  const button = make('button', 'button primary', T(label));
+  const button = actionStyle(make('button', 'button primary', T(label)));
   button.onclick = async () => {
     if (busy) return;
     busy = true;
@@ -743,10 +745,16 @@ function action(label, operation) {
 }
 
 function guide() {
-  modal(
+  const body = modal(
     'Illustrator 파일 준비',
     '<ol class="guide-list"><li><b>아트보드 한 장이 카드 한 장입니다.</b><br>표지부터 순서대로 아트보드를 준비하세요.</li><li><b>SVG는 문자를 텍스트로 유지하세요.</b><br>내보내기에서 아트보드 사용, 이미지 포함, 프레젠테이션 속성을 선택하세요. 윤곽선 처리된 글자는 도형으로 유지됩니다.</li><li><b>AI는 PDF 호환 파일로 저장하세요.</b><br>여러 아트보드를 함께 가져옵니다. 문자 외의 그림은 배경으로 합쳐지므로 사진 교체가 필요할 때는 SVG를 사용하세요.</li><li><b>관리자가 공유하면 직원은 복사본을 편집합니다.</b><br>담당자 화면에서 국가와 템플릿을 선택하고 문구를 수정한 뒤 PNG로 내보내세요.</li></ol>',
   );
+  const system = actionStyle(make('a', '', T('한패스 디자인 시스템 보기')), 'neutralWeak');
+  system.href = '/design-system';
+  system.target = '_blank';
+  system.rel = 'noopener';
+  system.insertAdjacentHTML('beforeend', icon('arrow-up-right'));
+  body.append(system);
 }
 $('guide').onclick = guide;
 $('ai-guide').onclick = guide;
@@ -1092,7 +1100,26 @@ function showResults() {
           ? '등록한 원본이 없습니다.'
           : '등록된 공유 템플릿이 없습니다.';
   }
-  $('gallery-state').textContent = T(message);
+  $('result-count').textContent = visible.length;
+  const state = $('gallery-state');
+  state.replaceChildren();
+  if (!message) return;
+  state.innerHTML = icon(cards.length ? 'search' : 'folder');
+  state.append(make('span', '', T(message)));
+  if (cards.length || section === 'mine') {
+    const reset = actionStyle(
+      make('button', '', T(cards.length ? '검색 조건 초기화' : '템플릿 둘러보기')),
+      'neutralWeak',
+      'small',
+    );
+    reset.onclick = () => {
+      if (!cards.length) return navigate('shared');
+      $('query').value = '';
+      $('filters').firstElementChild.click();
+      $('query').focus();
+    };
+    state.append(reset);
+  }
 }
 function galleryCard(entry, published, separate) {
   const el = make('button', 'template');
@@ -1108,8 +1135,13 @@ function galleryCard(entry, published, separate) {
   if (adminPage) {
     meta.textContent = T(published ? '공유 중' : '초안');
     if (published) meta.className = 'published';
+    badgeStyle(meta, published ? 'positive' : 'neutral');
   } else if (entry.country) meta.textContent = marketName(entry.country);
   line.append(make('b', '', entry.title), meta);
+  const edit = make('span', 'open-card', T('편집하기'));
+  edit.setAttribute('aria-hidden', 'true');
+  edit.insertAdjacentHTML('beforeend', icon('edit'));
+  cover.append(edit);
   el.append(cover, line);
   el.onclick = async () => {
     if (busy) return;
@@ -1139,7 +1171,9 @@ function galleryCard(entry, published, separate) {
       const ratio = width / height;
       card.ratio =
         Math.abs(ratio - 1) < 0.005 ? 'square' : Math.abs(ratio - 0.8) < 0.005 ? 'portrait' : 'other';
-      cover.style.aspectRatio = width + ' / ' + height;
+      // Constrain artwork by both axes without cropping the original.
+      art.style.aspectRatio = width + ' / ' + height;
+      art.style.width = Math.min(100, ratio * 110) + '%';
       if (!meta.textContent)
         meta.textContent =
           card.ratio === 'square'
@@ -1171,6 +1205,14 @@ async function gallery(target) {
   $('example-grid').replaceChildren();
   $('examples').hidden = true;
   $('gallery-state').textContent = T('불러오는 중');
+  $('result-count').textContent = '';
+  $('catalog-caption').textContent = T(
+    adminPage
+      ? '디자인 원본을 등록하고 국가별 담당자에게 공유하세요.'
+      : section === 'mine'
+        ? '저장한 카드뉴스를 이어서 편집하세요.'
+        : '국가를 선택하고 템플릿에서 문구와 사진을 바꿔 보세요.',
+  );
   $('query').value = '';
   $('query').placeholder = T(section === 'mine' ? '내 작업 검색' : '템플릿 검색');
   $('shared').setAttribute('aria-current', String(section === 'shared'));
@@ -1178,7 +1220,7 @@ async function gallery(target) {
   $('catalog-title').textContent = T(
     adminPage ? '템플릿 관리' : section === 'mine' ? '내 작업' : '카드뉴스 템플릿',
   );
-  document.title = $('catalog-title').textContent + ' · Hanpass Studio';
+  document.title = $('catalog-title').textContent + ' · Hanpass Design';
   filter = 'all';
   cards = [];
   for (const button of $('filters').children)

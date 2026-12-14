@@ -1,0 +1,282 @@
+/* Hanpass Design — primitive colors → semantic roles → components.
+   SEED supplies the scales and state recipes. Keep defaults below its layers. */
+@font-face {
+  font-family: Pretendard;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/assets/fonts/PretendardVariable.woff2') format('woff2');
+}
+:root {
+  color-scheme: light;
+  --hp-blue-50: #eef4ff;
+  --hp-blue-100: #dce9ff;
+  --hp-blue-200: #b2ceff;
+  --hp-blue-600: #134bd0;
+  --hp-blue-700: #103fad;
+  --hp-blue-800: #10358b;
+  --hp-navy: #0b1733;
+  --hp-red: #dc1734;
+
+  --seed-color-bg-brand-solid: var(--hp-blue-600);
+  --seed-color-bg-brand-solid-pressed: var(--hp-blue-800);
+  --seed-color-bg-brand-weak: var(--hp-blue-50);
+  --seed-color-bg-brand-weak-pressed: var(--hp-blue-100);
+  --seed-color-fg-brand: var(--hp-blue-600);
+  --seed-color-fg-brand-contrast: var(--hp-blue-700);
+  --seed-color-stroke-brand-solid: var(--hp-blue-600);
+  --seed-color-stroke-brand-weak: var(--hp-blue-200);
+  --seed-color-stroke-focus-ring: var(--hp-blue-600);
+  --seed-color-fg-neutral: var(--hp-navy);
+  --seed-color-fg-neutral-muted: #384863;
+  --seed-color-fg-neutral-subtle: #606e85;
+  --seed-color-fg-critical: var(--hp-red);
+  --seed-color-bg-critical-solid: var(--hp-red);
+  --seed-color-bg-neutral-muted: #f5f7fa;
+  --seed-color-bg-neutral-weak: #edf1f6;
+  --seed-color-bg-neutral-weak-pressed: #dfe6f0;
+  --seed-color-stroke-neutral-muted: #e6eaf1;
+  --seed-color-stroke-neutral-weak: #d3dbe6;
+
+  --accent: var(--seed-color-fg-brand);
+  --ink: var(--seed-color-fg-neutral);
+  --secondary: var(--seed-color-fg-neutral-muted);
+  --muted: var(--seed-color-fg-neutral-subtle);
+  --surface: var(--seed-color-bg-layer-default);
+  --canvas: var(--seed-color-bg-neutral-muted);
+  --subtle: var(--seed-color-bg-neutral-weak);
+  --selected: var(--seed-color-bg-brand-weak);
+  --line: var(--seed-color-stroke-neutral-muted);
+  --stroke: var(--seed-color-stroke-neutral-weak);
+  --critical: var(--seed-color-fg-critical);
+  --ring: var(--seed-color-stroke-focus-ring);
+  --control-radius: var(--seed-radius-r2_5);
+  --card-radius: var(--seed-radius-r4);
+  --shadow: 0 4px 16px rgb(11 23 51 / 0.08), 0 1px 3px rgb(11 23 51 / 0.06);
+  --gutter: max(5vw, (100vw - 1360px)/2);
+  --header: 72px;
+  --fast: var(--seed-duration-color-transition) var(--seed-timing-function-easing);
+  font:
+    100%/1.5 Pretendard,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.02em;
+  -webkit-font-smoothing: antialiased;
+  color: var(--ink);
+  background: var(--surface);
+}
+@layer seed-base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body,
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  body {
+    font-size: var(--seed-font-size-t4);
+  }
+  button,
+  select,
+  textarea,
+  input,
+  a {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+  }
+  button,
+  select,
+  a,
+  summary {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  select {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  a {
+    text-decoration: none;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  i[data-icon] {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--hp-blue-100);
+  color: var(--ink);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 670;
+  letter-spacing: -0.048em;
+  font-size: 21px;
+  line-height: 1;
+}
+.brand img {
+  display: block;
+  width: 119px;
+}
+.seed-action-button {
+  border-radius: var(--control-radius);
+  gap: var(--seed-dimension-x1_5);
+  font-weight: 650;
+}
+.seed-action-button--variant_brandSolid:enabled:hover,
+a.seed-action-button--variant_brandSolid:hover,
+button:hover > .seed-action-button--variant_brandSolid {
+  background: var(--hp-blue-700);
+}
+.seed-action-button--variant_neutralWeak:not(:disabled):hover {
+  background: var(--seed-color-bg-neutral-weak-pressed);
+}
+.seed-action-button--variant_neutralOutline:not(:disabled):hover {
+  background: var(--canvas);
+}
+.seed-action-button--variant_brandOutline:not(:disabled):hover {
+  background: var(--selected);
+}
+.seed-action-button--variant_ghost:enabled:hover {
+  background: var(--selected);
+  color: var(--accent);
+}
+.hp-badge {
+  font-size: var(--seed-font-size-t2);
+  font-weight: 650;
+  line-height: 1.5;
+  border-radius: var(--seed-radius-r1_5);
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+[data-filter] {
+  gap: var(--seed-dimension-x1_5);
+  font-weight: 600;
+}
+[data-filter] svg {
+  width: 16px;
+  height: 16px;
+}
+[data-filter]:hover {
+  background: var(--canvas);
+}
+[data-filter][aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--surface);
+  box-shadow: none;
+}
+[data-filter][aria-pressed='true'] :is(span, i) {
+  color: inherit;
+}
+[data-segments] {
+  border-radius: var(--seed-radius-r3);
+  background: var(--subtle);
+}
+[data-segments] button {
+  border-radius: var(--seed-radius-r2);
+  min-height: 36px;
+  color: var(--muted);
+  font-size: var(--seed-font-size-t4);
+  font-weight: 600;
+}
+[data-segments] button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #0b17331c;
+}
+.hp-input,
+.dialog-field :is(input, select),
+.quick-field :is(textarea, select, label > input),
+.size-input,
+.color-input,
+.search {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 12px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--stroke);
+  font-size: var(--seed-font-size-t4);
+  line-height: 1.45;
+  background: var(--surface);
+  color: var(--ink);
+  transition:
+    border-color var(--fast),
+    box-shadow var(--fast);
+}
+.hp-input:focus,
+.dialog-field :is(input, select):focus,
+.quick-field :is(textarea, select, label > input):focus,
+.size-input:focus-within,
+.color-input:focus-within,
+.search:focus-within {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--hp-blue-100);
+}
+dialog {
+  color: var(--ink);
+  border: 0;
+  background: var(--surface);
+  border-radius: var(--seed-radius-r5);
+  padding: var(--seed-dimension-x6);
+  box-shadow: 0 24px 72px #0b17332e;
+}
+dialog::backdrop {
+  background: rgb(11 23 51 / 0.48);
+}
+@media (max-width: 810px) {
+  .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .brand img {
+    width: 96px;
+  }
+  :root {
+    --header: 60px;
+    --gutter: var(--seed-dimension-x4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.seed-action-button--variant_brandSolid:not(:disabled):active,
+button:active > .seed-action-button--variant_brandSolid {
+  background: var(--seed-color-bg-brand-solid-pressed);
+}

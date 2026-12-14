@@ -1,6 +1,12 @@
 // Translate application chrome only. Artboard content and user-provided names
 // never pass through this dictionary.
 const english = {
+  '디자인 원본을 등록하고 국가별 담당자에게 공유하세요.': 'Upload original designs and share them with local teams.',
+  '저장한 카드뉴스를 이어서 편집하세요.': 'Continue editing your saved projects.',
+  '국가를 선택하고 템플릿에서 문구와 사진을 바꿔 보세요.': 'Choose your country, then edit the text and photos in a template.',
+  '검색 조건 초기화': 'Clear filters',
+  '템플릿 둘러보기': 'Browse templates',
+  편집하기: 'Edit',
   '끌어서 회전 · 클릭하면 15° 회전': 'Drag to rotate · Click to rotate 15°',
   '문구는 더블클릭, 사진은 클릭하세요. 끌어서 위치를 바꿀 수 있어요.':
     'Double-click text to edit, click a photo to replace it, or drag to move.',
@@ -38,6 +44,7 @@ const english = {
   '담당자 화면': 'Staff view',
   '카드뉴스 템플릿': 'Card news templates',
   '크기와 색상': 'Size and color',
+  '카드 규격': 'Card format',
   정렬: 'Sort',
   '예시 템플릿': 'Sample templates',
   표지: 'Cover',
@@ -61,6 +68,7 @@ const english = {
   '카드뉴스 스튜디오': 'Card News Studio',
   '디자인 워크스페이스': 'Design workspace',
   '작업 가이드': 'Guide',
+  '한패스 디자인 시스템 보기': 'View Hanpass design system',
   '내 카드뉴스': 'My projects',
   '공유 템플릿': 'Shared templates',
   'Illustrator 아트보드를 불러와 문구와 이미지를 편집하세요.':
@@ -179,6 +187,10 @@ export function language() {
 export function T(value) {
   if (language() !== 'en' || typeof value !== 'string') return value;
   if (Object.hasOwn(english, value)) return english[value];
+  if (/^\d+장의 아트보드를 가져왔습니다\.$/.test(value)) {
+    const n = parseInt(value, 10);
+    return n === 1 ? 'Imported 1 artboard.' : 'Imported ' + n + ' artboards.';
+  }
   if (/^문구 \d+$/.test(value)) return value.replace('문구', 'Text');
   return value;
 }
