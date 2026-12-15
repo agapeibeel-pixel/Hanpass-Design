@@ -1,7 +1,9 @@
+import { translateRun, clearLayout } from './card-layout.js';
+import { paintText } from './card-raster.js';
 import { readSvgFile } from './svg-source.js';
 import { applyTheme, actionStyle, badgeStyle } from '/vendor/seed/hanpass.js';
 import { canvasControls, isLocked } from './canvas-controls.js';
-import { textRuns, runIndex, readRun, writeRun, wrapRuns, alignText } from './card-text.js';
+import { textRuns, runIndex, readRun, wrapRuns, alignText } from './card-text.js';
 import { clean, serialize } from './card-svg.js';
 import { T, chromeLabels } from './card-language.js';
 import { icon } from './card-icons.js';
@@ -345,7 +347,7 @@ const controls = canvasControls({
       apply(value) {
         if (!el.isConnected || isLocked(el)) return;
         snapshot();
-        writeRun(run, value);
+        translateRun(run, value);
         updatePage();
         inspector();
       },
@@ -460,7 +462,12 @@ function textFields(el, fields, index, label) {
         snapshot();
         historyFocus = true;
       }
-      writeRun(node, input.value);
+      translateRun(node, input.value);
+      for (const [j, field] of [...fields.querySelectorAll('textarea')].entries()) {
+        const value = readRun(runs[j]);
+        if (field.value !== value) field.value = value;
+      }
+      size.value = Math.round(parseFloat(getComputedStyle(styled).fontSize));
       input.rows = Math.min(6, input.value.split('\n').length);
 
       updatePage();
@@ -488,6 +495,7 @@ function textFields(el, fields, index, label) {
   sizeBox.append(sizeLabel, frame);
   function styleAll(key, value) {
     snapshot();
+    if (key === 'font-size') clearLayout(el);
     el.setAttribute(key, value);
     for (const span of el.querySelectorAll('tspan'))
       if (span.hasAttribute(key)) span.setAttribute(key, value);
@@ -531,6 +539,7 @@ function textFields(el, fields, index, label) {
   const wrap = make('button', 'wrap-text', T('자동 줄바꿈'));
   wrap.onclick = () => {
     snapshot();
+    clearLayout(el);
     wrapRuns(el, $('artboard').getBoundingClientRect());
     updatePage();
     inspector();
@@ -538,6 +547,7 @@ function textFields(el, fields, index, label) {
   fields.append(fit, wrap);
   button.onclick = () => {
     snapshot();
+    clearLayout(el);
     const spans = [...el.querySelectorAll('tspan[font-size]')];
     const nodes = [el, ...spans].map((node) => ({
       node,
@@ -750,7 +760,7 @@ function action(label, operation) {
 function guide() {
   const body = modal(
     'Illustrator 파일 준비',
-    '<ol class="guide-list"><li><b>아트보드 한 장이 카드 한 장입니다.</b><br>표지부터 순서대로 아트보드를 준비하세요.</li><li><b>SVG는 문자를 텍스트로 유지하세요.</b><br>내보내기에서 아트보드 사용, 이미지 포함, 프레젠테이션 속성을 선택하세요. 윤곽선 처리된 글자는 도형으로 유지됩니다.</li><li><b>AI는 PDF 호환 파일로 저장하세요.</b><br>여러 아트보드를 함께 가져옵니다. 문자 외의 그림은 배경으로 합쳐지므로 사진 교체가 필요할 때는 SVG를 사용하세요.</li><li><b>관리자가 공유하면 직원은 복사본을 편집합니다.</b><br>담당자 화면에서 국가와 템플릿을 선택하고 문구를 수정한 뒤 PNG로 내보내세요.</li></ol>',
+    '<ol class="guide-list"><li><b>Figma에서 SVG 내보내기</b><br>사진과 문구를 담은 프레임을 선택하세요. SVG 옵션에서 텍스트 윤곽선을 끄고 ID 속성을 포함하세요.</li><li><b>아트보드 한 장이 카드 한 장입니다.</b><br>표지부터 순서대로 아트보드를 준비하세요.</li><li><b>SVG는 문자를 텍스트로 유지하세요.</b><br>내보내기에서 아트보드 사용, 이미지 포함, 프레젠테이션 속성을 선택하세요. 윤곽선 처리된 글자는 도형으로 유지됩니다.</li><li><b>AI는 PDF 호환 파일로 저장하세요.</b><br>여러 아트보드를 함께 가져옵니다. 문자 외의 그림은 배경으로 합쳐지므로 사진 교체가 필요할 때는 SVG를 사용하세요.</li><li><b>관리자가 공유하면 직원은 복사본을 편집합니다.</b><br>담당자 화면에서 국가와 템플릿을 선택하고 문구를 수정한 뒤 PNG로 내보내세요.</li></ol>',
   );
   const system = actionStyle(make('a', '', T('한패스 디자인 시스템 보기')), 'neutralWeak');
   system.href = '/design-system';
@@ -980,7 +990,8 @@ async function raster(page, cover = false) {
     svg.setAttribute('width', w);
     svg.setAttribute('height', h);
   }
-  if (serialize(svg).includes('Pretendard')) {
+  await paintText(svg);
+  if ([...svg.querySelectorAll('text')].some(el => !el.closest('[display="none"]')) && serialize(svg).includes('Pretendard')) {
     if (!exportFont) {
       const res = await fetch('/assets/fonts/PretendardVariable.woff2');
       if (!res.ok) throw Error('글꼴을 읽지 못했습니다.');
@@ -988,7 +999,7 @@ async function raster(page, cover = false) {
     }
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent =
-      "@font-face{font-family:Pretendard;font-weight:100 900;src:url('" + exportFont + "') format('woff2')}";
+      "@font-face{font-family:Pretendard;font-display:swap;font-weight:100 900;src:url('" + exportFont + "') format('woff2')}";
     svg.prepend(style);
   }
   const url = URL.createObjectURL(new Blob([serialize(svg)], { type: 'image/svg+xml' }));
@@ -1049,7 +1060,7 @@ const sharedKey = 'hanpass-cardnews-templates-v1';
 async function request(path, options) {
   const res = await fetch(path, { ...options, redirect: 'error' });
   const body = await res.json();
-  if (!res.ok) throw Error(body.error || '요청을 처리하지 못했습니다.');
+  if (!res.ok) throw Object.assign(Error(body.error || '요청을 처리하지 못했습니다.'), { status: res.status });
   return body;
 }
 if (adminPage) $('manage-admins').onclick = () => {
@@ -1129,6 +1140,28 @@ async function templateList() {
   return cloud
     ? (await request('/api/templates')).templates
     : JSON.parse(localStorage.getItem(sharedKey) || '[]');
+}
+const refreshing = new Set();
+async function refreshCovers(shared) {
+  for (const entry of shared) {
+    if (!entry.refreshCover || refreshing.has(entry.id)) continue;
+    refreshing.add(entry.id);
+    try {
+      const path = '/api/templates/' + entry.id;
+      const source = await readSource({ source: path + '/pages/0?revision=' + entry.revision });
+      const cover = await raster(pageFrom(source, entry.title), true);
+      await request(path + '/cover?revision=' + entry.revision, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cover),
+      });
+      notice('홈 표지에 문구를 반영했습니다.');
+    } catch (error) {
+      if (error.status !== 409) notice('홈 표지 갱신에 실패했습니다. 새로고침해 주세요.');
+    } finally {
+      refreshing.delete(entry.id);
+    }
+  }
 }
 async function publishDialog() {
   if (!manager() || !project || missingImages(project.pages).length) return;
@@ -1423,6 +1456,7 @@ async function gallery(target) {
   window.scrollTo(0, 0);
   try {
     const shared = section === 'mine' && !canPublish() ? [] : await templateList();
+    if (adminPage && cloud) void refreshCovers(shared);
     const published = new Map(shared.map((t) => [t.id, t]));
     let list = shared;
     if (section !== 'shared') {
@@ -1495,6 +1529,7 @@ $('language').onchange = () => {
 async function start() {
   try {
     cloud = await window.HanpassCloud;
+    await document.fonts.load('800 16px Pretendard').catch(() => {});
     if (adminPage && !canPublish()) {
       location.replace('/studio?open=admin');
       return;

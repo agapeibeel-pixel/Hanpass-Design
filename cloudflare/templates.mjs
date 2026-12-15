@@ -26,12 +26,43 @@ export async function templates(req, env, user, { json, readBody, validateDocume
   if (!id && req.method === 'GET') {
     const rows = await withTemplates(env.DB, () =>
       env.DB.prepare(
-        "SELECT id,json_extract(document,'$.title') title,json_array_length(document,'$.pages') pageCount,json_extract(document,'$.publicCover.token') IS NOT NULL isPublic,revision,updated_at updated FROM card_templates ORDER BY updated_at DESC",
-      ).all(),
+        "SELECT id,json_extract(document,'$.title') title,json_array_length(document,'$.pages') pageCount,json_extract(document,'$.publicCover.token') IS NOT NULL isPublic, (owner=? AND json_extract(document,'$.publicCover.token') IS NOT NULL AND json_extract(document,'$.publicCover.renderer') IS NULL) refreshCover,revision,updated_at updated FROM card_templates ORDER BY updated_at DESC",
+      ).bind(user.email).all(),
     );
     return json({ templates: rows.results });
   }
   if (!uuid.test(id)) return json({ error: '템플릿을 찾을 수 없습니다.' }, 404);
+  // Repair only the already public snapshot. A draft must never replace it.
+  if (parts.length === 2 && parts[1] === 'cover' && req.method === 'PUT') {
+    if ((await roleFor(env, user.email)) === 'staff') return json({ error: '관리자 전용 작업입니다.' }, 403);
+    const revision = Number(url.searchParams.get('revision'));
+    if (!Number.isSafeInteger(revision) || revision < 1) return json({ error: '잘못된 버전입니다.' }, 400);
+    const where = `id=? AND owner=? AND revision=? AND json_extract(document,'$.publicCover.token') IS NOT NULL
+      AND json_extract(document,'$.publicCover.renderer') IS NULL`;
+    const previous = await env.DB.prepare(`SELECT json_extract(document,'$.publicCover') cover
+      FROM card_templates WHERE ${where}`).bind(id, user.email, revision).first();
+    if (!previous) return json({ error: '공개 표지가 변경되었습니다.' }, 409);
+    const old = JSON.parse(previous.cover);
+    const body = await readBody(req, 750 * 1024);
+    let cover;
+    try { cover = decodeCover(JSON.parse(new TextDecoder().decode(body))); } catch {}
+    if (!cover || cover.width !== old.width || cover.height !== old.height)
+      return json({ error: '표지의 크기와 형식을 확인해 주세요.' }, 400);
+    const doc = {};
+    await saveCover(env, doc, cover);
+    let committed = false;
+    try {
+      const update = await env.DB.prepare(`UPDATE card_templates
+        SET document=json_set(document,'$.publicCover',json(?))
+        WHERE ${where} AND json_extract(document,'$.publicCover.token')=?`)
+        .bind(JSON.stringify(doc.publicCover), id, user.email, revision, old.token).run();
+      if (!update.meta.changes) return json({ error: '공개 표지가 변경되었습니다.' }, 409);
+      committed = true;
+      return json({ revision });
+    } finally {
+      await removeCover(env, committed ? old.token : doc.publicCover.token);
+    }
+  }
   if (parts.length === 1 && req.method === 'PUT') {
     if ((await roleFor(env, user.email)) === 'staff') return json({ error: '관리자만 공유할 수 있습니다.' }, 403);
     let input;

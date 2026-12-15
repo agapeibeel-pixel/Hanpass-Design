@@ -1,6 +1,10 @@
 // Translate application chrome only. Artboard content and user-provided names
 // never pass through this dictionary.
 const english = {
+  'Figma에서 SVG 내보내기': 'Export SVG from Figma',
+  '사진과 문구를 담은 프레임을 선택하세요. SVG 옵션에서 텍스트 윤곽선을 끄고 ID 속성을 포함하세요.': 'Select the frame with photos and text. Turn off Outline text and enable Include ID attribute in SVG options.',
+  '홈 표지에 문구를 반영했습니다.': 'Home preview updated.',
+  '홈 표지 갱신에 실패했습니다. 새로고침해 주세요.': 'Failed to refresh the cover. Reload to retry.',
   '연결 이미지 추가': 'Add linked images',
   '이미지 선택': 'Choose images',
   '초안 열기': 'Open draft',
