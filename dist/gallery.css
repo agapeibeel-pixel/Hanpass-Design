@@ -567,3 +567,61 @@ body[data-loading='true'] #gallery {
     width: 80px;
   }
 }
+
+#admin-account,
+#admin-form .admin-entry,
+#admin-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#admin-account {
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+  font-size: var(--seed-font-size-t4);
+  color: var(--secondary);
+}
+#admin-email,
+#admin-list li > span:first-child,
+#admin-denied {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1;
+}
+#admin-form {
+  margin: 20px 0 14px;
+}
+#admin-form label {
+  display: block;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+#admin-form button,
+#admin-list li > :last-child {
+  flex: none;
+}
+#admin-feedback {
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+#admin-feedback.error {
+  color: var(--critical);
+}
+#admin-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#admin-list li {
+  min-height: 54px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: var(--seed-font-size-t4);
+}
+#admin-denied {
+  padding: 14px 16px;
+  background: var(--selected);
+  border-radius: var(--control-radius);
+  margin-bottom: 22px;
+  color: var(--secondary);
+}

@@ -1,3 +1,4 @@
+import { roleFor } from './admins.mjs';
 import { decodeCover, saveCover, removeCover } from './covers.mjs';
 // Workers Builds can deploy the Worker before the D1 migration is applied.
 // Retry only the missing-table query, never the upload or request body.
@@ -18,9 +19,6 @@ async function withTemplates(db, query) {
   }
 }
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export function isAdmin(env, email) {
-  return (env.CARDNEWS_ADMIN_EMAILS || '').split(',').some((x) => x.trim().toLowerCase() === email);
-}
 export async function templates(req, env, user, { json, readBody, validateDocument, ownsAssets }) {
   const url = new URL(req.url),
     parts = url.pathname.split('/').slice(3),
@@ -35,7 +33,7 @@ export async function templates(req, env, user, { json, readBody, validateDocume
   }
   if (!uuid.test(id)) return json({ error: '템플릿을 찾을 수 없습니다.' }, 404);
   if (parts.length === 1 && req.method === 'PUT') {
-    if (!isAdmin(env, user.email)) return json({ error: '관리자만 공유할 수 있습니다.' }, 403);
+    if ((await roleFor(env, user.email)) === 'staff') return json({ error: '관리자만 공유할 수 있습니다.' }, 403);
     let input;
     try {
       input = JSON.parse(new TextDecoder().decode(await readBody(req, 850 * 1024)));

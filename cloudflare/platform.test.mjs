@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {SignJWT,generateKeyPair,exportJWK} from 'jose';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -200,4 +202,100 @@ test('home page has three fixed Illustrator paths and eight public covers withou
     assert.ok(readFileSync(new URL('../dist'+path,import.meta.url)).length);
   }
   assert.ok(!html.includes('svgRef')&&!html.includes('/assets/cardnews/'));
+});
+
+const owner = { email: 'owner@example.org' };
+function ownerEnvironment() {
+  const env = environment();
+  env.CARDNEWS_OWNER_SHA256 = createHash('sha256').update(owner.email).digest('hex');
+  env.ALLOWED_EMAIL_DOMAIN = 'hanpass.com';
+  return env;
+}
+
+test('only the verified owner outside the company can reach admin and manage roles', async (t) => {
+  const env = {
+    ...ownerEnvironment(),
+    ACCESS_TEAM_DOMAIN: 'test-admin.cloudflareaccess.com',
+    ACCESS_AUD: 'studio',
+    ASSETS: { fetch: async () => new Response('studio') },
+  };
+  const issuer = 'https://' + env.ACCESS_TEAM_DOMAIN;
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = await exportJWK(publicKey);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(String(url), issuer + '/cdn-cgi/access/certs');
+    return Response.json({ keys: [jwk] });
+  });
+  const visit = async (path, email, audience = env.ACCESS_AUD) => {
+    const jwt = await new SignJWT({ email })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setSubject('test')
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return worker.fetch(new Request(base + path, { headers: { 'Cf-Access-Jwt-Assertion': jwt } }), env);
+  };
+  assert.equal((await visit('/api/admins', owner.email, 'other')).status, 401);
+  for (const email of [
+    'other@example.org',
+    'owner+other@example.org',
+    'owner@example.org@hanpass.com',
+    [owner.email],
+  ]) {
+    assert.equal((await visit('/api/session', email)).status, 403);
+  }
+  assert.equal((await visit('/studio?open=admin', owner.email)).headers.get('Location'), base + '/admin');
+  assert.equal((await visit('/admin', staff.email)).headers.get('Location'), base + '/studio?open=admin');
+  assert.equal((await visit('/admin', owner.email)).status, 200);
+  assert.equal((await visit('/api/admins', owner.email.toUpperCase())).status, 200);
+  assert.equal((await visit('/api/admins', admin.email)).status, 403);
+  assert.equal((await worker.fetch(request('/api/admins'), env)).status, 401);
+  assert.match(await (await worker.fetch(request('/'), env)).text(), /href="\/admin"/);
+});
+
+test('company admin grants survive migration and revocation takes effect on the next write', async () => {
+  const env = ownerEnvironment();
+  const manage = (user, method, email, origin) =>
+    api(request('/api/admins', method, email ? { email } : undefined, origin), env, user);
+  const session = async (user) => (await api(request('/api/session'), env, user)).json();
+  assert.equal((await session(owner)).canManageAdmins, true);
+  assert.equal((await session(admin)).canManageAdmins, false);
+  for (const user of [admin, staff, { ...other, canManageAdmins: true }]) {
+    assert.equal((await manage(user, 'GET')).status, 403);
+    assert.equal((await manage(user, 'POST', staff.email)).status, 403);
+    assert.equal((await manage(user, 'DELETE', staff.email)).status, 403);
+  }
+  assert.equal((await manage(owner, 'POST', staff.email, 'https://other.example')).status, 403);
+  for (const email of [
+    'other@example.org',
+    '*@hanpass.com',
+    'a,b@hanpass.com',
+    'a@hanpass.com.bad',
+    'a@hanpass.com@hanpass.com',
+  ]) {
+    assert.equal((await manage(owner, 'POST', email)).status, 400);
+  }
+  for (const user of [owner, admin]) assert.equal((await manage(owner, 'DELETE', user.email)).status, 409);
+  assert.equal((await manage(owner, 'POST', ' VN@hanpass.com ')).status, 201);
+  assert.equal((await manage(owner, 'POST', staff.email)).status, 409);
+  env.sql.exec(readFileSync(new URL('./migrations/0003_card_admins.sql', import.meta.url), 'utf8'));
+  const members = (await (await manage(owner, 'GET')).json()).admins;
+  assert.deepEqual(
+    members.map((m) => m.role),
+    ['owner', 'configured', 'configured', 'admin'],
+  );
+  assert.equal(members.at(-1).email, staff.email);
+  assert.equal((await session(staff)).role, 'admin');
+  assert.equal((await session(staff)).canManageAdmins, false);
+  assert.equal((await manage(staff, 'POST', other.email)).status, 403);
+  const doc = { ...documentFor(await upload(env, staff, 'page')), workspace: 'admin' };
+  const write = (route, revision) =>
+    api(request('/api/' + route + '/' + id, 'PUT', { document: doc, revision }), env, staff);
+  for (const route of ['projects', 'templates']) assert.equal((await write(route, 0)).status, 200);
+  assert.equal((await manage(owner, 'DELETE', staff.email)).status, 200);
+  assert.equal((await manage(owner, 'DELETE', staff.email)).status, 404);
+  assert.equal((await session(staff)).role, 'staff');
+  for (const route of ['projects', 'templates']) assert.equal((await write(route, 1)).status, 403);
 });

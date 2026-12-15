@@ -35,7 +35,7 @@ window.HanpassCloud=(async()=>{
   addEventListener('online',run);
   addEventListener('beforeunload',e=>{if(Object.keys(pending).length){e.preventDefault();e.returnValue=''}});
   return {
-    email:session.email,role:session.role,key,
+    email:session.email,role:session.role,canManageAdmins:session.canManageAdmins===true,key,
     conflict(id){return Boolean(pending[id]?.blocked)},
     discardConflict(id){if(pending[id]?.blocked){delete pending[id];persist()}},
     async load(){
