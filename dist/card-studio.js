@@ -1,5 +1,6 @@
 import { translateRun, clearLayout } from './card-layout.js';
 import { paintText } from './card-raster.js';
+import { loadRemaining } from './card-pages.js';
 import { outputSize } from './export-size.js';
 import { readSvgFile } from './svg-source.js';
 import { applyTheme, actionStyle, badgeStyle } from '/vendor/seed/hanpass.js';
@@ -64,6 +65,8 @@ let change = 0,
   historyFocus = false,
   busy = false;
 const current = () => project.pages[active];
+const fontReady = document.fonts.load('800 16px Pretendard').catch(() => {});
+const retryMessage = '불러오지 못한 카드가 있습니다. 다시 시도해 주세요.';
 const notice = (message) => {
   clearTimeout(messageTimer);
   $('notice').textContent = T(message);
@@ -99,6 +102,12 @@ async function persist() {
     return;
   }
   if (change === persisted) return;
+  // A template copy must always contain the whole, ordered set of cards.
+  if (project.loading) {
+    await project.loading;
+    return persist();
+  }
+  if (project.pages.some(page => !page.svg)) throw Error(T(retryMessage));
   const version = change;
   const capture = project.pages.map((page) => ({
     page,
@@ -205,18 +214,53 @@ async function openDocument(doc) {
       pageFrom(await window.HanpassDesignStorage.load(row.svgRef), row.name, row.svgRef),
     ),
   );
+  await fontReady;
   remember(doc);
   cloud?.opened(doc);
   mount({ id: doc.id, title: doc.title, pages, country: doc.country, savedAt: doc.updated });
 }
 function selectPage(index) {
+  if (!project.pages[index]?.svg) return;
   controls.choose(null);
-  if (index < 0 || index >= project.pages.length) return;
   active = index;
   tab = 'text';
   zoom = 1;
   historyFocus = false;
   render();
+}
+function pageButton(page, index) {
+  const button = make('button', 'page-item');
+  const label = pad(index + 1) + ' ' + page.name;
+  button.setAttribute('aria-current', String(index === active));
+  button.setAttribute('aria-label', label);
+  const thumb = make('span', 'thumb');
+  const copy = make('span', 'page-copy');
+  copy.append(
+    make('small', '', (manager() ? 'ARTBOARD ' : T('카드') + ' ') + pad(index + 1)),
+    make('b', '', page.name),
+  );
+  button.append(thumb, copy);
+  if (page.svg) {
+    const img = make('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = page.url || thumbnail(page);
+    thumb.append(img);
+    button.onclick = () => selectPage(index);
+  } else {
+    const retry = page.failed && !project.loading;
+    const state = T(retry ? '다시 시도' : '불러오는 중');
+    button.setAttribute('aria-label', label + ' · ' + state);
+    button.disabled = !retry;
+    button.toggleAttribute('data-failed', !!retry);
+    thumb.textContent = retry ? state : pad(index + 1);
+    button.onclick = loadPendingCards;
+  }
+  return button;
+}
+function updateNavigation() {
+  $('prev').disabled = !project.pages[active - 1]?.svg;
+  $('next').disabled = !project.pages[active + 1]?.svg;
 }
 function render() {
   missingControls();
@@ -226,29 +270,11 @@ function render() {
   shadow.replaceChildren(sheet, page.svg);
   $('page-count').textContent = project.pages.length;
   $('pages').replaceChildren();
-  project.pages.forEach((p, i) => {
-    const b = make('button', 'page-item');
-    b.setAttribute('aria-current', i === active ? 'true' : 'false');
-    b.setAttribute('aria-label', pad(i + 1) + ' ' + p.name);
-    const thumb = make('span', 'thumb');
-    const img = make('img');
-    img.alt = '';
-    img.src = p.url || thumbnail(p);
-    thumb.append(img);
-    const copy = make('span', 'page-copy');
-    copy.append(
-      make('small', '', (manager() ? 'ARTBOARD ' : T('카드') + ' ') + pad(i + 1)),
-      make('b', '', p.name),
-    );
-    b.append(thumb, copy);
-    b.onclick = () => selectPage(i);
-    $('pages').append(b);
-  });
+  project.pages.forEach((p, i) => $('pages').append(pageButton(p, i)));
   $('board-label').textContent = pad(active + 1) + '  /  ' + page.name;
   $('dimensions').textContent = page.width + ' × ' + page.height + ' px';
   $('page-position').textContent = pad(active + 1) + ' / ' + pad(project.pages.length);
-  $('prev').disabled = active === 0;
-  $('next').disabled = active === project.pages.length - 1;
+  updateNavigation();
   historyButtons();
   resize();
   inspector();
@@ -1071,7 +1097,7 @@ function filename(text) {
   return text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) || 'cardnews';
 }
 $('export').onclick = () => {
-  if (missingImages(project.pages).length) return;
+  if (missingImages(project.pages.filter(page => page.svg)).length) return;
   const body = modal(
     '카드뉴스 내보내기',
     `<label class="dialog-field">파일 형식<select id="format"><option value="png">PNG 이미지</option><option value="svg">편집 가능한 SVG</option></select></label>
@@ -1081,6 +1107,14 @@ $('export').onclick = () => {
     <p class="dialog-note" id="zip-note">여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.</p>
     <p class="error" role="alert"></p><div class="dialog-actions"></div>`,
   );
+  // Keep edited cards downloadable even if a later card is unavailable.
+  if (project.pages.some(page => !page.svg)) {
+    $('range').value = 'current';
+    $('range').disabled = true;
+    const hint = make('p', 'help-text', T('모든 카드를 불러오면 전체를 내보낼 수 있습니다.'));
+    hint.id = 'range-hint';
+    $('range').after(hint);
+  }
   const selection = () => $('range').value === 'all' ? project.pages : [current()];
   const scales = $('export-scale');
   const download = action('다운로드', async () => {
@@ -1298,6 +1332,7 @@ async function publishDialog() {
 }
 if (adminPage) $('publish').onclick = publishDialog;
 $('save-status').addEventListener('click', async () => {
+  if (project.pages.some(page => page.failed)) return loadPendingCards();
   if (cloud?.conflict(project.id)) {
     const old = project.id;
     project.id = crypto.randomUUID();
@@ -1358,23 +1393,67 @@ function shell() {
   editorLabels();
 }
 
-async function readSource(item) {
+async function readSource(item, signal) {
   if (item.svgRef) return window.HanpassDesignStorage.load(item.svgRef);
-  const res = await fetch(item.source, { redirect: 'error' });
+  const timeout = AbortSignal.timeout(60000);
+  const res = await fetch(item.source, {
+    redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
   if (!res.ok) throw Error(T('템플릿을 다시 불러와 주세요.'));
   return res.text();
 }
-async function editTemplate(entry) {
-  const doc = entry.pages ? entry : await request('/api/templates/' + entry.id);
-  const pages = [];
-  for (const item of doc.pages) {
-    const source = await readSource(item);
-    pages.push(pageFrom(source, item.name, item.svgRef || null));
+function loadPendingCards() {
+  const doc = project;
+  if (doc.loading || doc.pages.every(page => page.svg)) return;
+  const controller = new AbortController();
+  doc.controller = controller;
+  function refresh(index) {
+    // Only replace this thumbnail. Rebuilding the inspector interrupts typing.
+    $('pages').children[index].replaceWith(pageButton(doc.pages[index], index));
+    updateNavigation();
   }
+  doc.pages.forEach((page, index) => {
+    if (page.failed) {
+      page.failed = false;
+      refresh(index);
+    }
+  });
+  if (statusError) status(change === persisted ? '편집 중' : '저장 대기');
+  doc.loading = loadRemaining(doc.pages, controller.signal, async (item, signal) => {
+    const source = await readSource(item, signal);
+    signal.throwIfAborted();
+    return pageFrom(source, item.name, item.svgRef || null);
+  }, refresh).then(() => {
+    doc.loading = null;
+    if (project !== doc) return;
+    if (doc.pages.some(page => page.failed)) {
+      doc.pages.forEach((page, index) => { if (page.failed) refresh(index); });
+      status('카드 불러오기 실패 · 다시 시도', true);
+      notice(retryMessage);
+    } else {
+      if ($('range')?.disabled) {
+        $('range').disabled = false;
+        $('range-hint')?.remove();
+      }
+      if (change !== persisted) persist().catch(saveFailure);
+    }
+  });
+}
+async function editTemplate(entry, preview) {
+  const doc = entry.pages ? entry : await request('/api/templates/' + entry.id);
+  const first = doc.pages[0];
+  // Only reuse the authenticated gallery artwork for the exact published revision.
+  const cached = first.source && first.source === preview?.source ? await preview.ready : null;
+  const cover = cached || pageFrom(await readSource(first), first.name, first.svgRef || null);
+  cover.name = first.name;
+  const pages = [cover, ...doc.pages.slice(1).map(item => ({ name: item.name, item }))];
+  await fontReady;
   const suffix = country ? ' · ' + marketName(country) : '';
   const title = doc.title.slice(0, 120 - suffix.length) + suffix;
   // The new id is independent of both the template and any earlier translations.
   mount({ id: crypto.randomUUID(), title, country: country || undefined, pages });
+  loadPendingCards();
 }
 
 function matchesFilter(card) {
@@ -1494,7 +1573,7 @@ function galleryCard(entry, published) {
     busy = true;
     document.body.dataset.loading = 'true';
     try {
-      if (section === 'shared') await editTemplate(entry);
+      if (section === 'shared') await editTemplate(entry, card.previewPage);
       else await openDocument(entry);
     } catch (err) {
       notice(err.message);
@@ -1519,7 +1598,11 @@ function galleryCard(entry, published) {
       const item = entry.pages?.[0] || {
         source: '/api/templates/' + entry.id + '/pages/0?revision=' + entry.revision,
       };
-      const { svg, width, height } = clean(await readSource(item));
+      const ready = readSource(item).then(source => pageFrom(source, item.name)).catch(() => null);
+      if (item.source) card.previewPage = { source: item.source, ready };
+      const page = await ready;
+      if (!page) throw Error();
+      const { svg, width, height } = page;
       const root = art.attachShadow({ mode: 'closed' });
       const styles = make('style');
       styles.textContent = 'svg{display:block;width:100%;height:100%;pointer-events:none}';
@@ -1548,6 +1631,7 @@ async function gallery(target) {
   await persist();
   const run = ++galleryRun;
   section = target;
+  project?.controller?.abort();
   release();
   project = null;
   shadow.replaceChildren(sheet);
@@ -1658,7 +1742,6 @@ $('language').onchange = () => {
 async function start() {
   try {
     cloud = await window.HanpassCloud;
-    await document.fonts.load('800 16px Pretendard').catch(() => {});
     if (adminPage && !canPublish()) {
       location.replace('/studio?open=admin');
       return;
@@ -1677,7 +1760,6 @@ async function start() {
       setCountry(new URLSearchParams(location.search).get('country') ?? localStorage.getItem(countryKey()));
     shell();
     if (cloud) {
-      docs = await cloud.load();
       cloud.listen((message, doc, result, source) => {
         if (project && (!source || source.id === project.id) && change === persisted)
           status(message, message.includes('충돌') || message.includes('다른 창'));
@@ -1685,6 +1767,7 @@ async function start() {
     }
     const requested = !adminPage && url.searchParams.get('template');
     if (requested) {
+      busy = true;
       // Accept only template IDs. The API resolves the current published revision.
       const entry =
         /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requested) &&
@@ -1697,6 +1780,7 @@ async function start() {
           notice(error.message);
         }
       } else notice('템플릿을 다시 불러와 주세요.');
+      busy = false;
       url.searchParams.delete('template');
       history.replaceState(null, '', url);
     }

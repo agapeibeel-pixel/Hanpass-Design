@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#ffffff" />
     <title>카드뉴스 스튜디오 · Hanpass Design</title>
     <link rel="icon" type="image/svg+xml" href="/assets/studio-mark.svg" />
+    <link rel="preload" href="/assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="modulepreload" href="/card-studio.js" />
     <link rel="stylesheet" href="/vendor/seed/hanpass.css" />
     <link rel="stylesheet" href="/hanpass.css" />
     <link rel="stylesheet" href="/card-studio.css" />
@@ -39,6 +41,7 @@
         <i data-icon="left"></i>담당자 화면
       </a><!-- end -->
     </header>
+    <div id="opening" role="status">불러오는 중</div>
     <main id="gallery" hidden>
       <!-- admin --><div id="admin-account" hidden>
         <span id="admin-role" data-badge="brand"></span>

@@ -105,6 +105,46 @@ body:has(#workspace:not([hidden])) .mast {
   height: 18px;
 }
 
+#opening {
+  padding: 18vh 16px;
+  text-align: center;
+  color: var(--secondary);
+}
+body:has(#workspace:not([hidden]), #gallery:not([hidden])) #opening {
+  display: none;
+}
+.page-item:disabled .thumb,
+.page-item[data-failed] .thumb {
+  border-radius: 4px;
+  color: var(--muted);
+  background: var(--subtle);
+  font-size: var(--seed-font-size-t2);
+}
+.page-item[data-failed] .thumb {
+  color: var(--critical);
+}
+#opening::before,
+.page-item:disabled .thumb::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 0 auto 8px;
+  border: 2px solid var(--stroke);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: card-loading 0.9s linear infinite;
+}
+.page-item:disabled .thumb {
+  align-content: center;
+}
+@keyframes card-loading {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #opening::before, .page-item:disabled .thumb::before { animation: none; }
+}
+
 /* Artboard rail */
 .pages .panel-title {
   padding: 0 14px;
