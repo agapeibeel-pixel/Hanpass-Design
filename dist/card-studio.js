@@ -3,7 +3,6 @@ import { canvasControls, isLocked } from './canvas-controls.js';
 import { textRuns, runIndex, readRun, writeRun, wrapRuns, alignText } from './card-text.js';
 import { clean, serialize } from './card-svg.js';
 import { T, chromeLabels } from './card-language.js';
-import { sampleTemplates } from './sample-templates.js';
 import { icon } from './card-icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -164,7 +163,6 @@ function release() {
 }
 function mount(next, index = 0) {
   $('gallery-grid').replaceChildren();
-  $('example-grid').replaceChildren();
   cards = [];
   $('gallery').hidden = true;
   $('workspace').hidden = false;
@@ -1152,26 +1150,17 @@ function shell() {
   editorLabels();
 }
 
-async function readSource(item, images) {
+async function readSource(item) {
   if (item.svgRef) return window.HanpassDesignStorage.load(item.svgRef);
-  if (item.markup) {
-    if (!images.has(item.image)) {
-      const res = await fetch(item.image);
-      if (!res.ok) throw Error(T('이미지를 읽지 못했습니다.'));
-      images.set(item.image, await dataURL(await res.blob()));
-    }
-    return item.markup.replace('IMAGE', images.get(item.image));
-  }
   const res = await fetch(item.source, { redirect: 'error' });
   if (!res.ok) throw Error(T('템플릿을 다시 불러와 주세요.'));
   return res.text();
 }
 async function editTemplate(entry) {
   const doc = entry.pages ? entry : await request('/api/templates/' + entry.id);
-  const pages = [],
-    images = new Map();
+  const pages = [];
   for (const item of doc.pages) {
-    const source = await readSource(item, images);
+    const source = await readSource(item);
     pages.push(pageFrom(source, item.name, item.svgRef || null));
   }
   const suffix = country ? ' · ' + marketName(country) : '';
@@ -1190,11 +1179,7 @@ function showResults() {
   if ($('sort').value === 'title')
     sorted.sort((a, b) => a.title.localeCompare(b.title, document.documentElement.lang));
   const visible = sorted.filter(matchesFilter);
-  const main = visible.filter((c) => !c.separate),
-    samples = visible.filter((c) => c.separate);
-  $('gallery-grid').replaceChildren(...main.map((c) => c.el));
-  $('examples').hidden = !samples.length;
-  $('example-grid').replaceChildren(...samples.map((c) => c.el));
+  $('gallery-grid').replaceChildren(...visible.map((c) => c.el));
   let message = '';
   if (!visible.length) {
     message = cards.length
@@ -1226,7 +1211,7 @@ function showResults() {
     state.append(reset);
   }
 }
-function galleryCard(entry, published, separate) {
+function galleryCard(entry, published) {
   const el = make('button', 'template');
   const cover = make('span', 'cover'),
     art = make('span', 'cover-art');
@@ -1264,13 +1249,13 @@ function galleryCard(entry, published, separate) {
       document.body.dataset.loading = 'false';
     }
   };
-  const card = { title: entry.title, el, separate };
+  const card = { title: entry.title, el };
   card.preview = async () => {
     try {
       const item = entry.pages?.[0] || {
         source: '/api/templates/' + entry.id + '/pages/0?revision=' + entry.revision,
       };
-      const { svg, width, height } = clean(await readSource(item, new Map()));
+      const { svg, width, height } = clean(await readSource(item));
       const root = art.attachShadow({ mode: 'closed' });
       const styles = make('style');
       styles.textContent = 'svg{display:block;width:100%;height:100%;pointer-events:none}';
@@ -1309,8 +1294,6 @@ async function gallery(target) {
   $('gallery').hidden = false;
   $('market').hidden = adminPage;
   $('gallery-grid').replaceChildren();
-  $('example-grid').replaceChildren();
-  $('examples').hidden = true;
   $('gallery-state').textContent = T('불러오는 중');
   $('result-count').textContent = '';
   $('catalog-caption').textContent = T(
@@ -1349,10 +1332,7 @@ async function gallery(target) {
       });
     }
     if (run !== galleryRun) return;
-    cards = list.map((doc) => galleryCard(doc, published.get(doc.id), false));
-    if (section === 'shared' && (!cloud || !shared.length)) {
-      for (const sample of sampleTemplates()) cards.push(galleryCard(sample, false, shared.length > 0));
-    }
+    cards = list.map((doc) => galleryCard(doc, published.get(doc.id)));
     showResults();
     let index = 0;
     async function worker() {
@@ -1433,11 +1413,10 @@ async function start() {
     }
     const requested = !adminPage && url.searchParams.get('template');
     if (requested) {
-      // Resolve only published IDs or built-in examples, never a client-supplied URL.
+      // Accept only template IDs. The API resolves the current published revision.
       const entry =
-        sampleTemplates().find((t) => t.id === requested) ||
-        (/^[0-9a-f-]{36}$/i.test(requested) &&
-          (cloud ? { id: requested } : (await templateList()).find((t) => t.id === requested)));
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requested) &&
+        (cloud ? { id: requested } : (await templateList()).find((t) => t.id === requested));
       if (entry) {
         try {
           await editTemplate(entry);

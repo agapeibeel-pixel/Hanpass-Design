@@ -164,7 +164,8 @@ test('public gallery lists only administrator-approved flattened covers and revo
   const list = async () => (await (await visit('/gallery.json')).json()).templates;
   const source = await upload(env,admin,'private SVG');
   const document = documentFor(source);
-  const bytes = readFileSync(new URL('../dist/intro/covers/sample-0.jpg',import.meta.url));
+  // The API validates JPEG boundary markers before storing the opaque bytes.
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 2, 0xff, 0xd9]);
   const cover = {width:1080,height:1350,cover:'data:image/jpeg;base64,'+bytes.toString('base64')};
   const publish = (revision, publicCover, user=admin) =>
     api(request('/api/templates/'+id,'PUT',{document,revision,publicCover}),env,user);
@@ -190,14 +191,16 @@ test('public gallery lists only administrator-approved flattened covers and revo
   assert.equal((await api(request('/api/templates/'+id),env,staff)).status,200);
 });
 
-test('home page has three fixed Illustrator paths and eight public covers without editor assets',async()=>{
+test('home page keeps the three Illustrator paths and serves only explicitly published covers',async()=>{
   const env={ASSETS:{fetch:async req=>new Response(new URL(req.url).pathname)}};
   const html=await (await worker.fetch(request('/'),env)).text();
   assert.match(html,/href="#gallery"/);
   for (const id of ['hieut','pieup','siot']) assert.ok(html.includes('clip-path="url(#'+id+')"'));
-  const samples=JSON.parse(html.match(/<script id="sample-covers" type="application\/json">(.*?)<\/script>/)[1]);
-  assert.equal(samples.length,8);
-  for(const path of ['/gallery.css','/intro/gallery.js',...samples.map(entry=>entry.cover)]){
+  assert.doesNotMatch(html,/sample-covers|sample-\d|intro\/covers\//);
+  assert.match(html,/아직 공개된 템플릿이 없습니다/);
+  const privateEnv = {...env, ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com', ACCESS_AUD:'aud'};
+  assert.equal((await worker.fetch(request('/intro/covers/sample-0.jpg'),privateEnv)).status,401);
+  for(const path of ['/gallery.css','/intro/gallery.js']){
     assert.equal(await (await worker.fetch(request(path),env)).text(),path);
     assert.ok(readFileSync(new URL('../dist'+path,import.meta.url)).length);
   }

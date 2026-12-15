@@ -49,7 +49,6 @@ const english = {
   '크기와 색상': 'Size and color',
   '카드 규격': 'Card format',
   정렬: 'Sort',
-  '예시 템플릿': 'Sample templates',
   표지: 'Cover',
   전체: 'All',
   '정사각형 1:1': 'Square 1:1',
@@ -111,8 +110,11 @@ const english = {
     'Admins can upload designs and share templates. Only the owner can add or remove admins.',
   '추가한 관리자에게 /admin 주소를 알려 주세요. 초대 메일은 발송되지 않습니다.':
     'Share the /admin link with new admins. No invitation is sent.',
-  '현재 계정에는 관리자 권한이 없습니다. 최고 관리자에게 권한을 요청하세요.':
-    'This account does not have admin access. Contact the owner to request it.',
+  '현재 계정에는 관리자 권한이 없습니다.': 'This account does not have admin access.',
+  '관리자 계정이 따로 있다면 로그아웃한 뒤 관리자 로그인을 눌러 주세요.':
+    'To switch accounts, sign out and then select Admin sign-in.',
+  '로그아웃': 'Sign out',
+  '관리자 로그인': 'Admin sign-in',
   '관리자로 추가할까요?': 'Grant admin access?',
   '관리자 권한을 해제할까요?': 'Remove admin access?',
   '관리자를 추가했습니다.': 'Admin added.',
@@ -124,7 +126,6 @@ const english = {
   '최고 관리자만 변경할 수 있습니다.': 'Only the owner can manage admins.',
   직원: 'Staff',
   '불러오는 중': 'Loading',
-  '예시 카드뉴스': 'Example project',
   '이 브라우저에 저장됨': 'Saved in this browser',
   '저장 대기': 'Pending changes',
   '저장 중': 'Saving',
