@@ -1,10 +1,12 @@
+import { initGallery } from './gallery.js';
 import { applyTheme } from '/vendor/seed/hanpass.js';
 applyTheme();
 const $ = (selector) => document.querySelector(selector);
 const hero = $('.hero'),
   play = $('#play'),
   captions = $('#captions'),
-  guide = $('dialog');
+  guide = $('dialog[aria-labelledby=guide-title]');
+const updateGallery = initGallery();
 const shots = [...document.querySelectorAll('.shot')];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const language = $('#language');
@@ -39,6 +41,7 @@ function localize() {
   document.documentElement.lang = language.value;
   document.title = english ? 'Hanpass Design Studio' : '한패스 디자인 스튜디오 · Hanpass Design';
   translations.forEach((apply) => apply(english));
+  updateGallery(english);
   syncPlay();
 }
 try {
@@ -97,19 +100,15 @@ function render() {
   fill.style.transform = 'scaleX(' + Math.min(1, engine?.timeline() ?? timer / 8) + ')';
   for (const [i, shot] of shots.entries()) {
     if (!engine || reduced.matches) {
-      shot.style.transform = '';
       shot.firstElementChild.style.transform = '';
       continue;
     }
-    const depth = [1.5, -1.3, 0.9][i];
-    const x = engine.camera_x() * depth * 180;
-    const y = engine.camera_y() * depth * 200;
-    const focus = engine.emphasis(i);
-    const scale = engine.zoom(i);
-    const lift = [0, -4, 1][i] * focus;
-    const size = 0.99 + [0.045, 0.14, 0.11][i] * focus;
-    shot.style.transform = 'translate3d(' + x + '%,' + (y + lift) + '%,0) scale(' + size + ')';
-    shot.firstElementChild.style.transform = 'scale(' + scale + ')';
+    // The Illustrator masks never move or stretch. Pan only the underlying photo.
+    const depth = [1, -1, 0.8][i];
+    const x = engine.camera_x() * depth * 75;
+    const y = engine.camera_y() * depth * 75;
+    const scale = engine.zoom(i) + 0.035 + engine.emphasis(i) * 0.012;
+    shot.firstElementChild.style.transform = `translate(${x}%, ${y}%) scale(${scale})`;
   }
   $('.copy').style.transform = engine && !reduced.matches ? 'translateX(' + engine.offset() * 22 + 'px)' : '';
 }
@@ -132,7 +131,8 @@ function stop() {
   last = null;
 }
 function resume() {
-  if (!frame && !document.hidden && !guide.open) frame = requestAnimationFrame(tick);
+  if (!frame && inView && !document.hidden && !document.querySelector('dialog[open]'))
+    frame = requestAnimationFrame(tick);
 }
 function pause(state) {
   paused = state;
@@ -153,7 +153,15 @@ document.addEventListener('keydown', (e) => {
     menuOpen(false);
     menu.focus();
   }
-  if (guide.open || e.target === language || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (
+    document.querySelector('dialog[open]') ||
+    e.target.closest('#gallery') ||
+    e.target === language ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey
+  )
+    return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     show(e.key === 'ArrowRight' ? 1 : -1);
@@ -199,6 +207,13 @@ hero.onlostpointercapture = (e) => {
     drag = 0;
   }
 };
+let inView = true;
+new IntersectionObserver(([entry]) => {
+  inView = entry.isIntersecting;
+  if (inView) resume();
+  else stop();
+}).observe(hero);
+$('#preview').addEventListener('close', resume);
 play.hidden = false;
 resume();
 // Keep navigation and the carousel usable even if a browser disables WebAssembly.

@@ -670,3 +670,20 @@ body:has(#workspace:not([hidden])) .mast {
     width: 28px;
   }
 }
+.public-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.public-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#scope {
+  margin-top: 12px;
+}

@@ -868,10 +868,18 @@ $('rename').onclick = () => {
   );
 };
 let exportFont;
-async function png(page) {
+async function raster(page, cover = false) {
   const { width, height } = page;
-  if (width * height > 24000000) throw Error('PNG는 2,400만 픽셀 이하까지 지원합니다. SVG로 내보내 주세요.');
+  if (!cover && width * height > 24000000)
+    throw Error('PNG는 2,400만 픽셀 이하까지 지원합니다. SVG로 내보내 주세요.');
   const svg = page.svg.cloneNode(true);
+  const scale = cover ? Math.min(1, 900 / Math.max(width, height)) : 1;
+  const w = Math.ceil(width * scale),
+    h = Math.ceil(height * scale);
+  if (cover) {
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+  }
   if (serialize(svg).includes('Pretendard')) {
     if (!exportFont) {
       const res = await fetch('/assets/fonts/PretendardVariable.woff2');
@@ -889,9 +897,20 @@ async function png(page) {
     image.src = url;
     await image.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(width);
-    canvas.height = Math.ceil(height);
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    canvas.width = w;
+    canvas.height = h;
+    const context = canvas.getContext('2d');
+    if (cover) {
+      context.fillStyle = 'white';
+      context.fillRect(0, 0, w, h);
+    }
+    context.drawImage(image, 0, 0, w, h);
+    if (cover)
+      return {
+        width: Math.ceil(width),
+        height: Math.ceil(height),
+        cover: canvas.toDataURL('image/jpeg', 0.85),
+      };
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw Error('PNG 변환에 실패했습니다.');
     return blob;
@@ -914,7 +933,7 @@ $('export').onclick = () => {
       const files = [];
       for (const page of pages) {
         const blob =
-          format === 'png' ? await png(page) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
+          format === 'png' ? await raster(page) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
         const name = pad(project.pages.indexOf(page) + 1) + '-' + filename(page.name) + '.' + format;
         if (pages.length === 1) window.HanpassExport.download(blob, name);
         else files.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
@@ -940,16 +959,22 @@ async function templateList() {
 async function publishDialog() {
   if (!manager() || !project) return;
   const body = modal(
-    '직원에게 템플릿 공유',
-    '<p class="dialog-note">현재 아트보드를 공유 템플릿으로 등록합니다. 각국 직원은 자신의 복사본에서 문구와 이미지를 편집할 수 있습니다.</p><p class="help-text" id="scope"></p><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+    '템플릿 공유 설정',
+    '<p class="dialog-note">현재 아트보드를 공유 템플릿으로 등록합니다. 각국 직원은 자신의 복사본에서 문구와 이미지를 편집할 수 있습니다.</p><label class="public-choice"><input type="checkbox" id="public-cover" disabled><span>홈에 제목과 표지 공개</span></label><p class="help-text">선택하면 로그인 전에도 제목과 첫 장을 볼 수 있습니다. 선택을 해제하고 다시 공유하면 홈에서 사라집니다.</p><p class="help-text" id="scope"></p><p class="error" role="alert"></p><div class="dialog-actions"></div>',
   );
   $('scope').textContent = T(
     cloud
-      ? '공유 범위 · 로그인한 한패스 직원'
+      ? '편집 권한 · 로그인한 한패스 직원'
       : '로컬 미리보기 · 이 브라우저에서 공유 흐름을 확인할 수 있습니다.',
   );
+  const choice = $('public-cover');
   const expected = templateList().then(
-    (value) => ({ value }),
+    (value) => {
+      const existing = value.find((t) => t.id === project.id);
+      choice.checked = Boolean(existing?.isPublic || existing?.publicCover);
+      choice.disabled = false;
+      return { value };
+    },
     (error) => ({ error }),
   );
   body.querySelector('.dialog-actions').append(
@@ -962,11 +987,12 @@ async function publishDialog() {
       await persist();
       const doc = docs.find((d) => d.id === project.id);
       if (!doc) throw Error('원본을 저장한 후 다시 시도해 주세요.');
+      const publicCover = choice.checked ? await raster(project.pages[0], true) : null;
       if (cloud)
         await request('/api/templates/' + doc.id, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ document: doc, revision: previous?.revision || 0 }),
+          body: JSON.stringify({ document: doc, publicCover, revision: previous?.revision || 0 }),
         });
       else {
         const templates = await templateList(),
@@ -976,7 +1002,7 @@ async function publishDialog() {
         localStorage.setItem(
           sharedKey,
           JSON.stringify([
-            { ...doc, revision: (previous?.revision || 0) + 1, pageCount: doc.pages.length },
+            { ...doc, publicCover, revision: (previous?.revision || 0) + 1, pageCount: doc.pages.length },
             ...templates.filter((t) => t.id !== doc.id),
           ]),
         );
@@ -1133,7 +1159,9 @@ function galleryCard(entry, published, separate) {
   const line = make('span', 'template-title'),
     meta = make('small');
   if (adminPage) {
-    meta.textContent = T(published ? '공유 중' : '초안');
+    meta.textContent = T(
+      !published ? '초안' : published.isPublic || published.publicCover ? '홈 공개' : '직원 공유',
+    );
     if (published) meta.className = 'published';
     badgeStyle(meta, published ? 'positive' : 'neutral');
   } else if (entry.country) meta.textContent = marketName(entry.country);
@@ -1231,7 +1259,7 @@ async function gallery(target) {
   window.scrollTo(0, 0);
   try {
     const shared = section === 'mine' && !canPublish() ? [] : await templateList();
-    const published = new Set(shared.map((t) => t.id));
+    const published = new Map(shared.map((t) => [t.id, t]));
     let list = shared;
     if (section !== 'shared') {
       const stored = cloud ? await cloud.load() : JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -1242,8 +1270,8 @@ async function gallery(target) {
       });
     }
     if (run !== galleryRun) return;
-    cards = list.map((doc) => galleryCard(doc, published.has(doc.id), false));
-    if (!cloud && section === 'shared') {
+    cards = list.map((doc) => galleryCard(doc, published.get(doc.id), false));
+    if (section === 'shared' && (!cloud || !shared.length)) {
       for (const sample of sampleTemplates()) cards.push(galleryCard(sample, false, shared.length > 0));
     }
     showResults();
@@ -1317,7 +1345,26 @@ async function start() {
           status(message, message.includes('충돌') || message.includes('다른 창'));
       });
     }
-    await gallery(section);
+    const url = new URL(location.href);
+    const requested = !adminPage && url.searchParams.get('template');
+    if (requested) {
+      // Resolve only published IDs or built-in examples, never a client-supplied URL.
+      const entry =
+        sampleTemplates().find((t) => t.id === requested) ||
+        (/^[0-9a-f-]{36}$/i.test(requested) &&
+          (cloud ? { id: requested } : (await templateList()).find((t) => t.id === requested)));
+      if (entry) {
+        try {
+          await editTemplate(entry);
+          document.title = project.title + ' · Hanpass Design';
+        } catch (error) {
+          notice(error.message);
+        }
+      } else notice('템플릿을 다시 불러와 주세요.');
+      url.searchParams.delete('template');
+      history.replaceState(null, '', url);
+    }
+    if (!project) await gallery(section);
     $('desk').setAttribute('aria-busy', 'false');
   } catch (e) {
     const body = modal(

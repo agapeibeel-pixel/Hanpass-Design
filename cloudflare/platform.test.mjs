@@ -154,3 +154,50 @@ test('the C++ intro advances on playback, pauses, and settles after a swipe',asy
   assert.ok(Math.abs(motion.offset())<.0001);
   assert.ok(motion.emphasis(2)>.99 && motion.emphasis(0)<.01);
 });
+
+test('public gallery lists only administrator-approved flattened covers and revokes old versions', async () => {
+  const env = environment();
+  Object.assign(env, {ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'aud', ALLOWED_EMAIL_DOMAIN: 'hanpass.com'});
+  const visit = path => worker.fetch(request(path),env);
+  const list = async () => (await (await visit('/gallery.json')).json()).templates;
+  const source = await upload(env,admin,'private SVG');
+  const document = documentFor(source);
+  const bytes = readFileSync(new URL('../dist/intro/covers/sample-0.jpg',import.meta.url));
+  const cover = {width:1080,height:1350,cover:'data:image/jpeg;base64,'+bytes.toString('base64')};
+  const publish = (revision, publicCover, user=admin) =>
+    api(request('/api/templates/'+id,'PUT',{document,revision,publicCover}),env,user);
+  assert.equal((await publish(0,cover,staff)).status,403);
+  assert.equal((await publish(0,{...cover,cover:'data:image/svg+xml;base64,PHN2Zy8+'})).status,400);
+  assert.equal((await publish(0)).status,200);
+  assert.deepEqual(await list(),[]);
+  assert.equal((await visit('/covers/'+id+'/1.jpg')).status,404);
+  assert.equal((await publish(1,cover)).status,200);
+  const url='/covers/'+id+'/2.jpg';
+  assert.deepEqual(await list(),[{id,title:document.title,pageCount:1,width:1080,height:1350,cover:url}]);
+  const response=await visit(url);
+  assert.equal(response.headers.get('content-type'),'image/jpeg');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+  assert.equal((await publish(1,cover)).status,409);
+  assert.equal((await visit(url)).status,200);
+  for (const path of [source,'/api/templates/'+id,'/api/templates/'+id+'/pages/0?revision=2','/studio?template='+id,'/studio?template=sample-0']) {
+    assert.equal((await visit(path)).status,401);
+  }
+  assert.equal((await publish(2,null)).status,200);
+  assert.deepEqual(await list(),[]);
+  assert.equal((await visit(url)).status,404);
+  assert.equal((await api(request('/api/templates/'+id),env,staff)).status,200);
+});
+
+test('home page has three fixed Illustrator paths and eight public covers without editor assets',async()=>{
+  const env={ASSETS:{fetch:async req=>new Response(new URL(req.url).pathname)}};
+  const html=await (await worker.fetch(request('/'),env)).text();
+  assert.match(html,/href="#gallery"/);
+  for (const id of ['hieut','pieup','siot']) assert.ok(html.includes('clip-path="url(#'+id+')"'));
+  const samples=JSON.parse(html.match(/<script id="sample-covers" type="application\/json">(.*?)<\/script>/)[1]);
+  assert.equal(samples.length,8);
+  for(const path of ['/gallery.css','/intro/gallery.js',...samples.map(entry=>entry.cover)]){
+    assert.equal(await (await worker.fetch(request(path),env)).text(),path);
+    assert.ok(readFileSync(new URL('../dist'+path,import.meta.url)).length);
+  }
+  assert.ok(!html.includes('svgRef')&&!html.includes('/assets/cardnews/'));
+});
