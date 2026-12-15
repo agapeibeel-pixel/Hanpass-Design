@@ -1,0 +1,280 @@
+@media (min-width: 791px) {
+  #workspace .desk {
+    grid-template-columns: clamp(270px, 25vw, 380px) minmax(0, 1fr) clamp(170px, 16vw, 245px);
+  }
+  .props {
+    grid-area: 1/1;
+    border-left: 0;
+    border-right: 1px solid var(--line);
+  }
+  .editor {
+    grid-area: 1/2;
+  }
+  .pages {
+    grid-area: 1/3;
+    border-right: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+.art-stage {
+  position: relative;
+  width: max-content;
+  isolation: isolate;
+}
+.selection-frame {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px solid var(--accent);
+  box-shadow:
+    0 0 0 3px white,
+    inset 0 0 0 1px white;
+}
+.corner {
+  pointer-events: auto;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+.corner::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow);
+}
+.nw,
+.se {
+  cursor: nwse-resize;
+}
+.ne,
+.sw {
+  cursor: nesw-resize;
+}
+.nw,
+.ne {
+  top: 0;
+}
+.se,
+.sw {
+  top: 100%;
+}
+.nw,
+.sw {
+  left: 0;
+}
+.ne,
+.se {
+  left: 100%;
+}
+.selection-frame.locked {
+  outline: 1.5px dashed var(--muted);
+}
+.selection-frame.locked .corner,
+.selection-frame.editing .corner,
+.selection-frame.editing .selection-tools,
+.selection-frame.dragging .selection-tools {
+  display: none;
+}
+.selection-tools {
+  display: flex;
+  position: absolute;
+  pointer-events: auto;
+  background: var(--surface);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: 3px;
+  gap: 3px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.selection-tools button,
+.field-lock,
+.text-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.selection-tools button:hover,
+.field-lock:hover,
+.text-tools button:hover,
+.text-tools [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--selected);
+}
+.selection-tools svg,
+.field-lock svg,
+.text-tools svg {
+  width: 16px;
+  height: 16px;
+}
+.inline-copy {
+  background: var(--surface);
+  color: var(--ink);
+  position: absolute;
+  line-height: 1.22;
+  resize: none;
+  padding: 4px 6px;
+  min-height: 0;
+  border: 2px solid var(--accent);
+  border-radius: 5px;
+  outline: 0;
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.edit-tip {
+  position: absolute;
+  padding: 6px 9px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--ink);
+  color: white;
+  font-size: 11px;
+  pointer-events: none;
+}
+.canvas-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 12px 0 0;
+  word-break: keep-all;
+}
+.quick-field textarea {
+  min-height: 39px;
+  max-height: 160px;
+  line-height: 1.4;
+  font-size: 14px;
+  field-sizing: content;
+  resize: vertical;
+}
+.quick-field textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.field-lock {
+  color: var(--muted);
+  white-space: nowrap;
+  padding: 4px;
+}
+.locked .field-lock {
+  background: var(--selected);
+  color: var(--accent);
+  padding: 6px 9px;
+}
+.locked .field-heading label {
+  color: var(--muted);
+}
+.quick-field details[open] {
+  padding: 8px 10px 2px;
+  background: var(--canvas);
+  border-radius: 9px;
+}
+.quick-field details[open] summary {
+  font-weight: 650;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.quick-field .style-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+.quick-field .style-row label {
+  font-size: 12px;
+  font-weight: 500;
+}
+.quick-field .style-row input[type='number'] {
+  font-size: 13px;
+}
+.quick-field label > input {
+  margin-top: 4px;
+  height: 34px;
+}
+.quick-field .size-input,
+.quick-field .color-input {
+  background: var(--surface);
+  padding: 0 6px;
+}
+.quick-field .color-input input {
+  width: 22px;
+  height: 24px;
+}
+.text-tools {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  margin: 7px 0;
+}
+.text-tools button {
+  height: 30px;
+  padding: 2px;
+  font-size: 15px;
+}
+.font-family {
+  width: 100%;
+  padding: 7px;
+}
+.wrap-text {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  justify-self: start;
+  padding: 3px;
+}
+@media (max-width: 790px) {
+  .quick-field textarea {
+    font-size: 16px;
+  }
+  .corner {
+    width: 28px;
+    height: 28px;
+  }
+}
+.rotation {
+  position: absolute;
+  right: -36px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--secondary);
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+  cursor: grab;
+}
+.rotation:active {
+  cursor: grabbing;
+}
+.rotation svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.selection-frame.editing .rotation,
+.selection-frame.locked .rotation {
+  display: none;
+}

@@ -1,0 +1,42 @@
+const paths = {
+  rotate: '<path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+  unlock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0M12 14v3"/>',
+  start: '<path d="M3 5h18M3 10h12M3 15h18M3 20h12"/>',
+  middle: '<path d="M3 5h18M6 10h12M3 15h18M6 20h12"/>',
+  end: '<path d="M3 5h18M9 10h12M3 15h18M9 20h12"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q-8 9 0 18 8-9 0-18"/>',
+  search: '<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
+  square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  portrait: '<rect x="5" y="3" width="14" height="18" rx="2"/>',
+  stack: '<rect x="8" y="3" width="13" height="14" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h11"/>',
+  settings:
+    '<path d="M4 7h8m4 0h4M4 17h3m5 0h8"/><circle cx="14" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>',
+  layers: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  upload: '<path d="M12 15V3m-5 5 5-5 5 5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  folder: '<path d="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  book: '<path d="M3 4.5q5-1.5 9 2 4-3.5 9-2v14q-5-1.5-9 2-4-3.5-9-2zM12 7v13"/>',
+  file: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h5"/>',
+  edit: '<path d="m4 20 4-1 12-12-3-3L5 16zM15 6l3 3"/>',
+  'arrow-up-right': '<path d="M6 18 18 6M7 6h11v11"/>',
+  sliders:
+    '<path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>',
+  undo: '<path d="m8 5-5 5 5 5m-4-5h10a6 6 0 0 1 0 12" transform="translate(0 -2)"/>',
+  redo: '<path d="m16 5 5 5-5 5m4-5H10a6 6 0 0 0 0 12" transform="translate(0 -2)"/>',
+  left: '<path d="m15 5-7 7 7 7"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  type: '<path d="M4 7V4h16v3M12 4v16m-4 0h8"/>',
+  image:
+    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.4"/><path d="m4 17 5-5 4 4 3-3 5 5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+};
+export function icon(name) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +
+    paths[name] +
+    '</svg>'
+  );
+}

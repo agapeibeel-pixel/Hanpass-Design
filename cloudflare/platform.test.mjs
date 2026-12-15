@@ -3,64 +3,154 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker,{api,identity,validateDocument} from './platform.mjs';
-const owner={email:'one@hanpass.com'},other={email:'two@hanpass.com'};
-const id='11111111-1111-4111-8111-111111111111';
-const document={id,format:0,theme:5,title:'테스트',desc:'설명',image:''};
+const admin={email:'design@hanpass.com'},staff={email:'vn@hanpass.com'},other={email:'id@hanpass.com'};
+const base='https://studio.example',id='11111111-1111-4111-8111-111111111111';
 function environment(){
-  const sql=new DatabaseSync(':memory:');sql.exec(readFileSync(new URL('./migrations/0001_projects.sql',import.meta.url),'utf8'));
+  const sql=new DatabaseSync(':memory:');
+  for(const name of ['0001_projects','0002_card_templates'])sql.exec(readFileSync(new URL('./migrations/'+name+'.sql',import.meta.url),'utf8'));
   const objects=new Map();
-  return {DB:{prepare(query){return {bind(...params){const stmt=sql.prepare(query);return {first:async()=>stmt.get(...params),all:async()=>({results:stmt.all(...params)}),run:async()=>({meta:stmt.run(...params)})}}}}},FILES:{put:async(k,v)=>{const bytes=v instanceof ReadableStream?new Uint8Array(await new Response(v).arrayBuffer()):v;objects.set(k,bytes);return {size:bytes.length}},get:async k=>objects.has(k)?{body:objects.get(k),size:objects.get(k).length}:null,delete:async k=>objects.delete(k)},sql};
+  const DB={prepare(query){
+    const statement=sql.prepare(query);
+    const scope=(params=[])=>({first:async()=>statement.get(...params),all:async()=>({results:statement.all(...params)}),run:async()=>({meta:statement.run(...params)})});
+    return {...scope(),bind:(...params)=>scope(params)};
+  }};
+  const FILES={put:async(k,v)=>{const bytes=new Uint8Array(await new Response(v).arrayBuffer());objects.set(k,bytes);return {size:bytes.length}},get:async k=>objects.has(k)?{body:objects.get(k),size:objects.get(k).length}:null,delete:async k=>objects.delete(k)};
+  return {DB,FILES,sql,CARDNEWS_ADMIN_EMAILS:' DESIGN@hanpass.com , design2@hanpass.com '};
 }
-const req=(path,method='GET',body,origin='https://studio.example')=>new Request('https://studio.example'+path,{method,headers:{Origin:origin,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
-test('unconfigured and unauthenticated requests fail closed',async()=>{
-  assert.equal((await worker.fetch(req('/studio'),{})).status,503);
-  await assert.rejects(identity(req('/'),{ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud'}),e=>e.status===401);
+const request=(path,method='GET',body,origin=base)=>new Request(base+path,{method,headers:{Origin:origin,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+async function upload(env,user,bytes){
+  const result=await api(new Request(base+'/api/design-files',{method:'POST',headers:{Origin:base,'Content-Type':'application/octet-stream'},body:bytes}),env,user);
+  assert.equal(result.status,201);return (await result.json()).url;
+}
+const documentFor=(ref,docId=id)=>({id:docId,kind:'cardnews',title:'해외송금 가이드',pages:[{name:'표지',svgRef:ref}]});
+test('landing and private studio retain separate access rules',async()=>{
+  const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'};
+  assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio"/);
+  for(const path of ['/studio','/admin','/admin/','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
+  assert.equal((await worker.fetch(request('/studio'),{})).status,503);
+  await assert.rejects(identity(new Request(base,{headers:{'Cf-Access-Authenticated-User-Email':admin.email}}),env),e=>e.status===401);
 });
-test('forged identity header is never accepted',async()=>{
-  const r=new Request('https://studio.example/api/projects',{headers:{'Cf-Access-Authenticated-User-Email':owner.email}});
-  assert.equal((await worker.fetch(r,{ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'})).status,401);
-});
-test('projects persist across reads and stay private to the owner',async()=>{
-  const env=environment();assert.equal((await api(req('/api/projects/'+id,'PUT',{document,revision:0}),env,owner)).status,200);
-  assert.equal((await (await api(req('/api/projects'),env,owner)).json()).projects[0].document.title,'테스트');
-  assert.equal((await (await api(req('/api/projects'),env,other)).json()).projects.length,0);
-});
-test('editable SVG source round-trips with project and validates source references',async()=>{
-  const env=environment(),svgDesign='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="284"><text>편집 가능한 문구</text></svg>';
-  assert.equal((await api(req('/api/projects/'+id,'PUT',{document:{...document,svgDesign},revision:0}),env,owner)).status,200);
-  const saved=(await (await api(req('/api/projects'),env,owner)).json()).projects[0].document;
-  assert.equal(saved.svgDesign,svgDesign);
-  assert.throws(()=>validateDocument({...document,svgRef:'https://example.com/design.svg'},id));
-});
-test('large originals stream to private storage and use small project references',async()=>{
-  const env=environment(),body=new Uint8Array(5*1024*1024);
-  const result=await api(new Request('https://studio.example/api/design-files',{method:'POST',headers:{Origin:'https://studio.example','Content-Type':'application/octet-stream'},body}),env,owner);
-  assert.equal(result.status,201);const {url}=await result.json();
-  const file=await api(req(url),env,owner);assert.equal(file.status,200);assert.equal((await file.arrayBuffer()).byteLength,body.length);
-  assert.match(file.headers.get('Content-Disposition'),/attachment/);
-  assert.equal((await api(req(url),env,other)).status,404);
-  assert.equal((await api(req('/api/projects/'+id,'PUT',{document:{...document,svgRef:url},revision:0}),env,other)).status,403);
-  assert.equal((await api(req('/api/projects/'+id,'PUT',{document:{...document,svgRef:url},revision:0}),env,owner)).status,200);
-});
-test('stale saves cannot overwrite a newer revision',async()=>{
-  const env=environment();await api(req('/api/projects/'+id,'PUT',{document,revision:0}),env,owner);
-  assert.equal((await api(req('/api/projects/'+id,'PUT',{document:{...document,title:'새 문구'},revision:1}),env,owner)).status,200);
-  assert.equal((await api(req('/api/projects/'+id,'PUT',{document,revision:1}),env,owner)).status,409);
-  assert.equal((await (await api(req('/api/projects'),env,owner)).json()).projects[0].document.title,'새 문구');
-});
-test('cross-origin mutations and remote image references rejected',async()=>{
-  const env=environment();assert.equal((await api(req('/api/projects/'+id,'PUT',{document,revision:0},'https://evil.example'),env,owner)).status,403);
-  assert.throws(()=>validateDocument({...document,image:'https://evil.example/file'},id));
-});
-test('R2 upload and retrieval enforce image type and asset ownership',async()=>{
+test('only configured administrators can publish; role defaults to staff',async()=>{
   const env=environment();
-  const upload=new Request('https://studio.example/api/assets',{method:'POST',headers:{Origin:'https://studio.example','Content-Type':'image/png'},body:new Uint8Array([137,80,78,71,13,10,26,10,0])});
-  const r=await api(upload,env,owner);assert.equal(r.status,201);const {url}=await r.json();
-  assert.equal((await api(req(url),env,owner)).status,200);
-  assert.equal((await api(req(url),env,other)).status,404);
-  assert.equal((await api(req('/api/projects/'+id,'PUT',{document:{...document,image:url},revision:0}),env,other)).status,403);
-  const bad=new Request('https://studio.example/api/assets',{method:'POST',headers:{Origin:'https://studio.example','Content-Type':'image/png'},body:'not an image'});
-  assert.equal((await api(bad,env,owner)).status,415);
+  assert.equal((await (await api(request('/api/session'),env,admin)).json()).role,'admin');
+  assert.equal((await (await api(request('/api/session'),env,staff)).json()).role,'staff');
+  assert.equal((await (await api(request('/api/session'),{},admin)).json()).role,'staff');
+  assert.equal((await api(request('/api/templates/'+id,'PUT',{}),env,staff)).status,403);
+});
+test('private drafts validate every reference and retain optimistic revisions',async()=>{
+  const env=environment(),ref=await upload(env,admin,'page 1'),doc=documentFor(ref);
+  assert.throws(()=>validateDocument({...doc,pages:[{name:'bad',svgRef:'https://example.com/file'}]},id));
+  assert.throws(()=>validateDocument({...doc,pages:[]},id));
+  const write=(document,rev,who=admin)=>api(request('/api/projects/'+id,'PUT',{document,revision:rev}),env,who);
+  assert.equal((await write(doc,0)).status,200);assert.equal((await write(doc,1)).status,200);
+  assert.equal((await write(doc,1)).status,409);assert.equal((await write(doc,0,staff)).status,403);
+  assert.equal((await api(request(ref),env,staff)).status,404);
+  assert.equal((await (await api(request('/api/projects'),env,staff)).json()).projects.length,0);
+  assert.equal((await api(request('/api/projects/'+id,'PUT',{document:doc,revision:2},'https://other.example'),env,admin)).status,403);
+});
+test('published snapshots cross account boundaries while working files and employee copies stay private',async()=>{
+  const env=environment(),first=await upload(env,admin,'original'),second=await upload(env,admin,'page two');
+  const doc=documentFor(first);doc.pages.push({name:'가입',svgRef:second});
+  const publish=(document,revision,who=admin)=>api(request('/api/templates/'+id,'PUT',{document,revision}),env,who);
+  assert.equal((await publish(doc,0)).status,200);
+  assert.equal((await publish(doc,0)).status,409);
+  const list=await (await api(request('/api/templates'),env,staff)).json();
+  assert.equal(list.templates[0].pageCount,2);
+  const template=await (await api(request('/api/templates/'+id),env,staff)).json();
+  assert.deepEqual(template.pages.map(p=>p.name),['표지','가입']);assert.ok(!template.pages[0].svgRef);
+  const path=template.pages[0].source;
+  assert.equal(await (await api(request(path),env,staff)).text(),'original');
+  assert.equal((await api(request('/api/templates/'+id+'/pages/5?revision=1'),env,staff)).status,404);
+  const staffRef=await upload(env,staff,'edited translation'),copyId=crypto.randomUUID();
+  const own=documentFor(staffRef,copyId);own.title='Vietnam';
+  assert.equal((await api(request('/api/projects/'+copyId,'PUT',{document:own,revision:0}),env,staff)).status,200);
+  assert.equal((await api(request(staffRef),env,other)).status,404);
+  assert.equal(await (await api(request(path),env,other)).text(),'original');
+  assert.equal((await publish(documentFor(staffRef),1)).status,403);
+  assert.equal((await publish(documentFor(second),1)).status,200);
+  assert.equal((await api(request(path),env,staff)).status,409);
+  assert.equal(await (await api(request(staffRef),env,staff)).text(),'edited translation');
+});
+test('historical records survive the card-news-only migration',async()=>{
+  const env=environment();env.sql.prepare('INSERT INTO projects VALUES(?,?,?,?,?)').run(admin.email,id,'{"format":1}',1,0);
+  assert.equal((await (await api(request('/api/projects'),env,admin)).json()).projects.length,0);
+  assert.equal(env.sql.prepare('SELECT count(*) n FROM projects').get().n,1);
+  assert.equal((await api(request('/api/automation'),env,admin)).status,404);
 });
 
-test('public landing has login links while studio and private data stay protected',async()=>{const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'};const res=await worker.fetch(req('/'),env);assert.equal(res.status,200);assert.match(await res.text(),/href="\/studio#home"/);for(const path of ['/studio','/api/projects','/api/assets/'+id,'/app.js'])assert.equal((await worker.fetch(req(path),env)).status,401);assert.equal((await worker.fetch(req('/','POST',{}),env)).status,401);});
+test('staff translations retain their country and cannot become administrative drafts',async()=>{
+  const env=environment();
+  const ref=await upload(env,staff,'translated');
+  const draft={...documentFor(ref),country:'VN',workspace:'staff'};
+  const save=document=>api(request('/api/projects/'+id,'PUT',{document,revision:0}),env,staff);
+  assert.equal((await save({...draft,workspace:'admin'})).status,403);
+  assert.throws(()=>validateDocument({...draft,country:['VN']},id));
+  assert.throws(()=>validateDocument({...draft,country:'VN?lang=en'},id));
+  assert.equal((await save(draft)).status,200);
+  const list=await (await api(request('/api/projects'),env,staff)).json();
+  assert.equal(list.projects[0].document.country,'VN');
+  assert.equal(list.projects[0].document.workspace,'staff');
+});
+
+test('admin browser sign-in goes through the existing Access path and keeps APIs private',async()=>{
+  const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'};
+  const visit=path=>worker.fetch(new Request(base+path,{headers:{Accept:'text/html'}}),env);
+  const response=await visit('/admin');
+  assert.equal(response.status,302);
+  assert.equal(response.headers.get('Location'),base+'/studio?open=admin');
+  assert.equal((await visit('/studio?open=admin')).status,401);
+  assert.equal((await visit('/api/templates')).status,401);
+});
+
+test('Workers Builds can start on a projects-only database before migration 0002',async()=>{
+  for(const firstAccess of ['list','publish']){
+    const env=environment();
+    const schema=()=>env.sql.prepare("SELECT sql FROM sqlite_master WHERE name='card_templates'").get().sql;
+    const expected=schema();
+    env.sql.exec('DROP TABLE card_templates');
+    if(firstAccess==='list'){
+      assert.deepEqual(await (await api(request('/api/templates'),env,staff)).json(),{templates:[]});
+    }
+    const ref=await upload(env,admin,'artwork');
+    const publish=await api(request('/api/templates/'+id,'PUT',{document:documentFor(ref),revision:0}),env,admin);
+    assert.equal(publish.status,200);
+    assert.equal(schema(),expected);
+    env.sql.exec(readFileSync(new URL('./migrations/0002_card_templates.sql',import.meta.url),'utf8'));
+    assert.equal((await (await api(request('/api/templates'),env,staff)).json()).templates.length,1);
+  }
+});
+
+test('the home page serves only its public media, leaving studio files and APIs behind Access',async()=>{
+  const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com',
+    ASSETS:{fetch:async req=>new Response(new URL(req.url).pathname)}};
+  const html=await (await worker.fetch(request('/'),env)).text();
+  assert.match(html,/id="hieut"/);
+  for(const path of ['/hanpass.css','/vendor/seed/hanpass.css','/vendor/seed/hanpass.js','/vendor/seed/LICENSE.txt','/vendor/seed/NOTICE.txt','/assets/studio-mark.svg','/intro/intro.css','/intro/intro.js','/intro/motion.wasm','/intro/hanpass.svg','/intro/team.webp','/intro/design.webp','/intro/seoul.webp','/assets/fonts/PretendardVariable.woff2']){
+    assert.equal(await (await worker.fetch(request(path),env)).text(),path);
+    assert.ok(readFileSync(new URL('../dist'+path,import.meta.url)).length);
+  }
+  for(const path of ['/design-system','/design-system.html','/design-system.js','/vendor/seed/private.js','/intro/private.svg','/studio','/api/templates','/card-studio.js','/assets/cardnews/01-cover.svg']){
+    assert.equal((await worker.fetch(request(path),env)).status,401);
+  }
+});
+
+test('the C++ intro advances on playback, pauses, and settles after a swipe',async()=>{
+  const bytes=readFileSync(new URL('../dist/intro/motion.wasm',import.meta.url));
+  const {instance:{exports:motion}}=await WebAssembly.instantiate(bytes);
+  motion.begin_scene(0);
+  for(let i=0;i<240;i++)motion.advance(1/60,1,0,0,1);
+  assert.ok(Math.abs(motion.timeline()-.5)<.0001);
+  assert.ok(motion.zoom(0)>motion.zoom(1));
+  const progress=motion.timeline();
+  motion.advance(1/60,0,0,1,0);
+  assert.equal(motion.timeline(),progress);
+  assert.ok(motion.offset()>0);
+  assert.equal(motion.direction(.02,0),0);
+  assert.equal(motion.direction(-.3,0),1);
+  assert.equal(motion.direction(.02,1),-1);
+  motion.begin_scene(2);
+  assert.equal(motion.timeline(),0);
+  for(let i=0;i<120;i++)motion.advance(1/60,0,0,0,1);
+  assert.ok(Math.abs(motion.offset())<.0001);
+  assert.ok(motion.emphasis(2)>.99 && motion.emphasis(0)<.01);
+});

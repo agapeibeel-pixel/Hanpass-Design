@@ -2,11 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hanpass-design",
   "main": "cloudflare/platform.mjs",
+  "build": { "command": "node scripts/prepare-assets.mjs" },
+  "keep_vars": true,
   "account_id": "7d2b1c812318cc34e1a59400122bb4ee",
   "compatibility_date": "2026-09-30",
   "workers_dev": true,
   "preview_urls": false,
-  "triggers": {"crons": ["0 * * * *"]},
+  "triggers": {"crons": []},
   "routes": [
     { "pattern": "hanpass-design.kr", "custom_domain": true },
     { "pattern": "www.hanpass-design.kr", "custom_domain": true }

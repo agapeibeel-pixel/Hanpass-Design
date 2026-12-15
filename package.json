@@ -7,12 +7,16 @@
     "test": "node --test cloudflare/*.test.mjs",
     "build": "wrangler deploy --dry-run",
     "db:migrate": "wrangler d1 migrations apply hanpass-design-db --remote",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "pretest": "node scripts/prepare-seed.mjs"
   },
   "dependencies": {
-    "jose": "^6.1.0"
+    "@seed-design/css": "3.7.0",
+    "jose": "^6.1.0",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
+    "esbuild": "0.28.1",
     "wrangler": "^4.144.0"
   }
 }

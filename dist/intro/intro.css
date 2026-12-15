@@ -1,0 +1,595 @@
+:root {
+  --margin: clamp(16px, 1.8vw, 36px);
+  --head: var(--header);
+  --side: var(--gutter);
+}
+button,
+a,
+.brand,
+.account,
+.language,
+nav,
+.controls,
+.arrows,
+.counter {
+  display: flex;
+  align-items: center;
+}
+button,
+a {
+  text-decoration: none;
+  justify-content: center;
+}
+svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+:focus-visible,
+.language:focus-within {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+header {
+  height: var(--head);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding-inline: var(--side);
+  position: relative;
+  z-index: 2;
+  background: white;
+}
+.brand {
+  justify-self: start;
+}
+nav {
+  gap: clamp(28px, 3.1vw, 54px);
+  font-size: 16px;
+  font-weight: 560;
+  color: var(--secondary);
+}
+nav > * {
+  min-height: 44px;
+}
+nav > *:hover,
+.language:hover {
+  color: var(--accent);
+}
+.account {
+  gap: 26px;
+  justify-self: end;
+  font-size: 15px;
+  font-weight: 560;
+}
+.language {
+  position: relative;
+  gap: 7px;
+  border-radius: 5px;
+}
+.language svg {
+  pointer-events: none;
+  width: 18px;
+  height: 18px;
+  position: absolute;
+  left: 0;
+}
+.language svg:last-child {
+  left: auto;
+  right: 0;
+  transform: rotate(90deg);
+  width: 14px;
+}
+.language select {
+  appearance: none;
+  outline: none;
+  text-align: center;
+  width: 87px;
+  height: 38px;
+  padding-inline: 23px 17px;
+}
+:lang(en) .language select {
+  width: 95px;
+}
+#menu {
+  display: none;
+}
+.hero {
+  --inset: max(6.5vw, calc((100vw - 1470px) / 2));
+  margin: 0 var(--margin) var(--margin);
+  height: calc(100svh - var(--head) - var(--margin));
+  min-height: 485px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: clamp(28px, 3vw, 58px);
+  background: var(--accent);
+  color: white;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--inset) 2.5vh;
+}
+/* The three solid silhouettes are Hanpass's ㅎ, ㅍ and ㅅ picture frames. */
+.masks {
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+.photos {
+  position: absolute;
+  right: max(5vw, calc((100vw - 1490px) / 2));
+  top: 48%;
+  width: min(46vw, 80svh, 765px);
+  aspect-ratio: 811/685;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.shot {
+  position: absolute;
+  overflow: hidden;
+  will-change: transform;
+}
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.shot:first-child {
+  top: 0;
+  left: 0;
+  width: 45%;
+  aspect-ratio: 1;
+  clip-path: url(#hieut);
+  z-index: 2;
+}
+
+.shot:nth-child(2) {
+  top: 49.6%;
+  left: 14.8%;
+  width: 48.3%;
+  height: 50.4%;
+  clip-path: polygon(24% 0, 75% 0, 100% 100%, 0 100%);
+}
+
+.shot:nth-child(3) {
+  top: 19.4%;
+  right: 0;
+  width: 47.3%;
+  height: 49.7%;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 25%,
+    93% 25%,
+    93% 75%,
+    100% 75%,
+    100% 100%,
+    0 100%,
+    0 75%,
+    7% 75%,
+    7% 25%,
+    0 25%
+  );
+}
+.shot:nth-child(3) img {
+  object-position: 50% 20%;
+}
+.shot.current {
+  z-index: 3;
+}
+.copy {
+  position: relative;
+}
+h1 {
+  font-weight: 770;
+  font-size: clamp(40px, min(5.02vw, 9.35vh), 88px);
+  line-height: 1.18;
+  letter-spacing: -0.048em;
+}
+h1 span {
+  display: block;
+}
+:lang(en) h1 {
+  font-size: clamp(38px, min(4.8vw, 9vh), 86px);
+  line-height: 1.1;
+}
+.copy p {
+  font-size: clamp(17px, 1.35vw, 23px);
+  font-weight: 450;
+  margin-top: clamp(18px, 2.5vh, 32px);
+  letter-spacing: -0.025em;
+  line-height: 1.55;
+  word-break: keep-all;
+  max-width: 37vw;
+  text-wrap: balance;
+  color: var(--hp-blue-50);
+}
+.start {
+  margin-top: clamp(30px, 4.6vh, 56px);
+  gap: 18px;
+  width: fit-content;
+  min-height: clamp(56px, 4.5vw, 72px);
+  padding: 0 clamp(24px, 2vw, 38px);
+  border-radius: 100px;
+  background: white;
+  color: var(--accent);
+  font-weight: 675;
+  font-size: clamp(17px, 1.3vw, 23px);
+  transition:
+    background 0.2s,
+    transform 0.25s;
+}
+.start svg {
+  width: 1.35em;
+  height: 1.35em;
+  transition: transform 0.25s;
+}
+.hero .start:hover {
+  transform: translateY(-2px);
+  background: var(--selected);
+}
+.start:hover svg {
+  transform: translateX(4px);
+}
+.controls {
+  position: absolute;
+  bottom: clamp(30px, 5.4vh, 80px);
+  left: var(--inset);
+  right: clamp(36px, 4vw, 76px);
+  justify-content: space-between;
+}
+.counter {
+  font-size: 16px;
+  font-weight: 620;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  width: clamp(95px, 9.4vw, 175px);
+  height: 3px;
+  border-radius: 2px;
+  background: #ffffff59;
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: white;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.total {
+  opacity: 0.72;
+}
+#play {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+#play:hover {
+  background: #ffffff2e;
+}
+#play svg {
+  width: 18px;
+  height: 18px;
+}
+#play:not(.paused) svg:last-child,
+#play.paused svg:first-child,
+#menu[aria-expanded='false'] svg:last-child,
+#menu[aria-expanded='true'] svg:first-child {
+  display: none;
+}
+.arrows {
+  gap: 12px;
+}
+.arrows button {
+  width: clamp(50px, 4vw, 68px);
+  aspect-ratio: 1;
+  border: 1px solid #ffffff7a;
+  background: #ffffff18;
+  border-radius: 50%;
+  backdrop-filter: blur(10px);
+  transition: background 0.2s;
+}
+.arrows button:hover {
+  background: #ffffff47;
+}
+#prev svg {
+  transform: rotate(180deg);
+}
+.controls button:focus-visible,
+.copy a:focus-visible {
+  outline-color: white;
+}
+dialog {
+  width: min(460px, 92vw);
+}
+dialog::backdrop {
+  backdrop-filter: blur(6px);
+}
+dialog form {
+  float: right;
+}
+dialog h2 {
+  font-size: var(--seed-font-size-t7);
+  letter-spacing: -0.04em;
+}
+dialog ol {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 28px 0;
+}
+dialog li {
+  position: relative;
+  padding-left: 42px;
+  margin-bottom: 22px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+dialog li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 700;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+}
+dialog p {
+  font-size: 15px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+dialog .start {
+  border-radius: var(--control-radius);
+  background: var(--accent);
+  font-size: var(--seed-font-size-t6);
+  min-height: 52px;
+  color: white;
+  width: 100%;
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shot {
+    animation: assemble 1.05s cubic-bezier(0.17, 0.88, 0.26, 1.04) backwards;
+  }
+  .shot:nth-child(2) {
+    animation-delay: 0.26s;
+  }
+  .shot:nth-child(3) {
+    animation-delay: 0.13s;
+  }
+  @keyframes assemble {
+    from {
+      opacity: 0;
+      translate: 0 13%;
+      scale: 0.78;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+      scale: 1;
+    }
+  }
+  .hero {
+    animation: frame 1s cubic-bezier(0.16, 0.8, 0.2, 1);
+  }
+  .hero section > *:not(h1),
+  .hero h1 span,
+  .hero .start,
+  .controls {
+    animation: rise 0.8s cubic-bezier(0.18, 0.72, 0.22, 1) backwards;
+  }
+  .hero h1 span:nth-child(2) {
+    animation-delay: 0.09s;
+  }
+  .hero .copy p {
+    animation-delay: 0.18s;
+  }
+  .hero .start {
+    animation-delay: 0.29s;
+  }
+  .controls {
+    animation-delay: 0.38s;
+  }
+  @keyframes frame {
+    from {
+      clip-path: inset(4% 5% round 55px);
+    }
+    to {
+      clip-path: inset(0 round 28px);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(28px);
+    }
+  }
+}
+@media (max-width: 1000px) {
+  :root {
+    --side: 4vw;
+  }
+  .hero {
+    --inset: 5vw;
+  }
+  .account,
+  nav {
+    gap: 18px;
+  }
+  .brand img {
+    width: 110px;
+  }
+  .brand {
+    font-size: 20px;
+  }
+  nav {
+    font-size: 15px;
+  }
+  .login {
+    padding: 10px 15px;
+  }
+}
+@media (max-width: 810px) {
+  header {
+    display: flex;
+    justify-content: space-between;
+  }
+  #menu {
+    display: flex;
+    width: 32px;
+    height: 44px;
+  }
+  nav {
+    display: none;
+    position: absolute;
+    top: calc(100% - 4px);
+    left: var(--margin);
+    right: var(--margin);
+    background: white;
+    padding: 14px 22px;
+    border-radius: 18px;
+    box-shadow: 0 10px 22px #0d254429;
+  }
+  nav.open {
+    display: block;
+  }
+  nav > * {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .login {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 700px) {
+  :root {
+    --margin: 12px;
+    --head: 66px;
+    --side: 5vw;
+  }
+  .hero {
+    --inset: 6vw;
+    min-height: 560px;
+    border-radius: 26px;
+    padding: 5svh var(--inset) 88px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(18px, 3.9vh, 52px);
+  }
+  .photos {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: min(78vw, 44svh, 520px);
+    flex: none;
+  }
+  .copy {
+    order: -1;
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+  }
+  h1 {
+    font-size: clamp(34px, min(10vw, 6.3vh), 66px);
+  }
+  :lang(en) h1 {
+    font-size: clamp(30px, min(9vw, 6vh), 60px);
+  }
+  .copy p {
+    font-size: clamp(15px, 3.4vw, 19px);
+    max-width: 22em;
+    margin-top: 14px;
+    text-wrap: balance;
+  }
+  .start {
+    margin-top: 19px;
+    min-height: 48px;
+    font-size: 16px;
+    padding-inline: 21px;
+  }
+  .controls {
+    left: var(--inset);
+    right: var(--inset);
+    bottom: 26px;
+  }
+  .arrows {
+    gap: 8px;
+  }
+  .arrows button {
+    width: 42px;
+  }
+  .arrows svg {
+    width: 18px;
+  }
+  .counter {
+    gap: 9px;
+    font-size: 14px;
+  }
+  .track {
+    width: 16vw;
+  }
+  .account {
+    gap: 9px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 480px) {
+  .brand {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .brand img {
+    width: 99px;
+  }
+  .language select {
+    width: 83px;
+  }
+  dialog {
+    padding: 25px;
+  }
+}
+@media (max-width: 700px) and (max-height: 710px) {
+  .hero {
+    padding: 24px var(--inset) 75px;
+  }
+  .hero .photos {
+    width: min(74vw, 39svh);
+  }
+  .controls {
+    bottom: 16px;
+  }
+  .copy p {
+    margin-top: 10px;
+  }
+  .start {
+    margin-top: 14px;
+  }
+}
+@media (max-width: 355px) {
+  .brand span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+.hero :focus-visible {
+  outline-color: white;
+}

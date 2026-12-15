@@ -1,2 +1,250 @@
-<!doctype html><html lang="ko"><head><script>if(location.pathname==='/studio/')location.replace('/studio'+location.search+location.hash)</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hanpass Creative Studio</title><meta name="description" content="한패스 다국어 디자인 스튜디오 — 디자인 편집과 번역 연결"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b63ed'/%3E%3Cpath d='M9 8v16m14-16v16M9 16h14' stroke='white' stroke-width='4'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="easy.css"><link rel="stylesheet" href="creator.css"><link rel="stylesheet" href="sets.css"><link rel="stylesheet" href="brief.css"><link rel="stylesheet" href="canvas-studio.css"><link rel="stylesheet" href="intro.css"><link rel="stylesheet" href="playful.css"><link rel="stylesheet" href="formats.css"><link rel="stylesheet" href="format-workspace.css"><link rel="stylesheet" href="site-i18n.css"><style>body.studio-loading #app{visibility:hidden}body.studio-loading:before{content:"디자인을 불러오는 중…";position:fixed;inset:0;display:grid;place-items:center;background:#f7f9fc;color:#075cf4;font:16px sans-serif;z-index:9999}</style></head><body class="studio-loading"><div id="app"></div><div id="toast" role="status" aria-live="polite"></div><dialog id="dialog"></dialog><script src="app.js"></script><script src="workflow.js"></script><script src="easy.js"></script><script src="sets.js"></script><script src="brief.js"></script><script src="canvas-studio.js"></script><script src="intro.js"></script><script src="playful.js"></script><script src="formats.js"></script><script src="cloud-store.js"></script><link rel="stylesheet" href="svg-editor.css"><script src="design-storage.js"></script><script src="vendor/xlsx.full.min.js"></script><script src="svg-translations.js"></script><script src="svg-editor.js"></script><link rel="stylesheet" href="studio.css"><script src="studio-export.js"></script><script src="studio.js"></script><script src="format-workspace.js"></script><script src="site-locales.js"></script><script src="site-i18n.js"></script></body></html>
-
+<!doctype html>
+<html lang="ko" data-seed-color-mode="light-only">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>카드뉴스 스튜디오 · Hanpass Design</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/studio-mark.svg" />
+    <link rel="stylesheet" href="/vendor/seed/hanpass.css" />
+    <link rel="stylesheet" href="/hanpass.css" />
+    <link rel="stylesheet" href="/card-studio.css" />
+    <link rel="stylesheet" href="/gallery.css" />
+    <link rel="stylesheet" href="/canvas-controls.css" />
+    <script defer src="/cloud-store.js"></script>
+    <script defer src="/design-storage.js"></script>
+    <script defer src="/studio-export.js"></script>
+    <script type="module" src="/card-studio.js"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <a class="brand" href="/" aria-label="Hanpass Design"
+        ><img src="/intro/hanpass.svg" alt="hanpass" /><span>Design</span></a
+      >
+      <nav id="sections" aria-label="카드뉴스">
+        <button id="shared">템플릿</button><button id="library">내 작업</button>
+      </nav>
+      <div class="spacer"></div>
+      <button id="guide" class="quiet" title="작업 가이드" aria-label="작업 가이드" hidden>
+        <i data-icon="book"></i>작업 가이드
+      </button>
+      <label id="market"
+        ><i data-icon="globe"></i
+        ><select id="country" aria-label="작업 국가"></select
+      ></label>
+      <select id="language" aria-label="인터페이스 언어 / Interface language">
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+      </select>
+      <a id="switch-view" data-action="neutralWeak" data-size="small" hidden></a>
+    </header>
+    <main id="gallery" hidden>
+      <div class="catalog-head">
+        <div>
+          <div class="title-line">
+            <h1 id="catalog-title"></h1>
+            <span id="result-count" data-badge="brand"></span>
+          </div>
+          <p id="catalog-caption"></p>
+        </div>
+        <label class="search"
+          ><i data-icon="search"></i
+          ><input type="search" id="query" aria-label="이름으로 검색" placeholder="템플릿 검색"
+        /></label>
+      </div>
+      <div id="admin-upload" hidden>
+        <input type="file" multiple hidden id="source-files" accept=".svg,.ai,image/svg+xml" />
+        <button id="import">
+          <i class="upload-art" aria-hidden="true"><span>Ai</span><span>SVG</span></i
+          ><span
+            ><strong>SVG 파일을 여기에 놓거나 선택하세요</strong
+            ><small>여러 장을 한 번에 등록할 수 있어요. PDF 호환 AI 파일도 지원합니다.</small></span
+          ><span class="button primary" data-action="brandSolid"><i data-icon="upload"></i>파일 선택</span>
+        </button>
+      </div>
+      <div class="gallery-controls">
+        <div id="filters" role="group" aria-label="카드 규격">
+          <button data-filter="all" aria-pressed="true"><span>전체</span></button
+          ><button data-filter="square" aria-pressed="false">
+            <i data-icon="square"></i><span>정사각형 1:1</span></button
+          ><button data-filter="portrait" aria-pressed="false">
+            <i data-icon="portrait"></i><span>세로형 4:5</span>
+          </button>
+        </div>
+        <select id="sort" aria-label="정렬">
+          <option value="updated">최신순</option>
+          <option value="title">이름순</option>
+        </select>
+      </div>
+      <div id="gallery-grid" aria-live="polite"></div>
+      <p id="gallery-state" role="status"></p>
+      <section id="examples" hidden>
+        <h2>예시 템플릿</h2>
+        <div id="example-grid"></div>
+      </section>
+    </main>
+    <main id="workspace" hidden>
+      <header class="page-heading">
+        <button id="back"><i data-icon="left"></i><span id="back-label"></span></button>
+        <div class="actions">
+          <button id="publish" data-action="neutralOutline" class="button" hidden>
+            <i data-icon="layers"></i>템플릿 공유</button
+          ><button id="export" data-action="brandSolid" class="button primary">
+            <i data-icon="download"></i>내보내기
+          </button>
+        </div>
+      </header>
+      <div class="desk" id="desk" aria-busy="true">
+        <aside class="pages pane">
+          <header class="panel-title">
+            <i data-icon="layers"></i>
+            <h2>아트보드</h2>
+            <span id="page-count" class="counter" data-badge="brand"></span
+            ><button
+              id="add"
+              data-action="ghost"
+              data-layout="iconOnly"
+              data-size="small"
+              class="icon-btn push"
+              title="아트보드 추가"
+              aria-label="아트보드 추가"
+            >
+              <i data-icon="plus"></i>
+            </button>
+          </header>
+          <div id="pages" class="page-list"></div>
+          <div class="page-foot">
+            <button id="drop-add" data-action="neutralOutline" data-size="small" class="add-board">
+              <i data-icon="plus"></i>아트보드 추가
+            </button>
+            <button id="ai-guide" class="ai-guide">
+              <span class="ai">Ai</span
+              ><span><b>Illustrator 파일 준비</b><small>AI · SVG 내보내기 가이드</small></span
+              ><i data-icon="arrow-up-right"></i>
+            </button>
+          </div>
+        </aside>
+        <section class="editor">
+          <header class="doc-bar">
+            <span class="document-icon"><i data-icon="file"></i></span
+            ><button id="rename" title="카드뉴스 이름 변경">
+              <span id="project-title">첫 해외송금 가이드</span><i data-icon="edit"></i></button
+            ><button id="save-status" class="save-status" aria-live="polite">불러오는 중</button>
+          </header>
+          <div class="canvas-space" id="canvas-space">
+            <div class="art-wrap">
+              <div class="art-meta"><span id="board-label"></span><span id="dimensions"></span></div>
+              <div class="art-stage"><div id="artboard" aria-label="카드뉴스 미리보기"></div></div>
+            </div>
+          </div>
+          <div class="canvas-tools">
+            <div class="tool-group">
+              <button
+                id="undo"
+                data-action="ghost"
+                data-layout="iconOnly"
+                data-size="small"
+                class="icon-btn"
+                title="실행 취소"
+                aria-label="실행 취소"
+              >
+                <i data-icon="undo"></i></button
+              ><button
+                id="redo"
+                data-action="ghost"
+                data-layout="iconOnly"
+                data-size="small"
+                class="icon-btn"
+                title="다시 실행"
+                aria-label="다시 실행"
+              >
+                <i data-icon="redo"></i>
+              </button>
+            </div>
+            <div class="tool-group">
+              <button
+                id="prev"
+                data-action="ghost"
+                data-layout="iconOnly"
+                data-size="small"
+                class="icon-btn"
+                aria-label="이전 아트보드"
+              >
+                <i data-icon="left"></i></button
+              ><span id="page-position"></span
+              ><button
+                id="next"
+                data-action="ghost"
+                data-layout="iconOnly"
+                data-size="small"
+                class="icon-btn"
+                aria-label="다음 아트보드"
+              >
+                <i data-icon="right"></i>
+              </button>
+            </div>
+            <div class="tool-group">
+              <button
+                id="zoom-out"
+                data-action="ghost"
+                data-layout="iconOnly"
+                data-size="small"
+                class="icon-btn"
+                aria-label="축소"
+              >
+                <i data-icon="minus"></i></button
+              ><button id="zoom" title="화면에 맞추기"></button
+              ><button
+                id="zoom-in"
+                data-action="ghost"
+                data-layout="iconOnly"
+                data-size="small"
+                class="icon-btn"
+                aria-label="확대"
+              >
+                <i data-icon="plus"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+        <aside class="props pane">
+          <header class="panel-title">
+            <i data-icon="sliders"></i>
+            <h2>속성 편집</h2>
+          </header>
+          <div class="props-scroll">
+            <div class="tabs" role="group" data-segments aria-label="레이어 종류">
+              <button id="text-tab" aria-pressed="true"><i data-icon="type"></i>텍스트</button
+              ><button id="image-tab" aria-pressed="false"><i data-icon="image"></i>이미지</button>
+            </div>
+            <p class="canvas-hint">문구는 더블클릭, 사진은 클릭하세요. 끌어서 위치를 바꿀 수 있어요.</p>
+            <section class="prop-section">
+              <div class="section-title">
+                <h3 id="layer-heading">텍스트 레이어</h3>
+                <span id="layer-count" class="counter" data-badge="brand"></span>
+              </div>
+              <div id="layer-list"></div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <dialog id="dialog">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button
+          id="close-dialog"
+          data-action="ghost"
+          data-layout="iconOnly"
+          data-size="small"
+          class="icon-btn"
+          aria-label="닫기"
+        >
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <div id="dialog-body"></div>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+  </body>
+</html>
