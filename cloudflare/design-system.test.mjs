@@ -10,7 +10,9 @@ test('Home, studio and component guide share the light Hanpass theme after SEED'
   for (const html of [landing, asset('index.html'), asset('design-system.html')]) {
     assert.match(html, /data-seed-color-mode="light-only"/);
     assert.match(html, /href="\/vendor\/seed\/hanpass.css"[\s\S]*href="\/hanpass.css"/);
-    assert.match(html, /src="\/intro\/hanpass.svg"/);
+    const logo = html.match(/<a class="brand"[^>]*>.*?<\/a>/s)?.[0];
+    assert.match(logo, /src="\/intro\/hanpass.svg" alt="hanpass"/);
+    assert.doesNotMatch(logo, /design/i);
   }
 });
 

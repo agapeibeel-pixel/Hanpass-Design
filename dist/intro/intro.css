@@ -370,9 +370,6 @@ dialog .start {
   .brand img {
     width: 110px;
   }
-  .brand {
-    font-size: 20px;
-  }
   nav {
     font-size: 15px;
   }
@@ -489,10 +486,6 @@ dialog .start {
   }
 }
 @media (max-width: 480px) {
-  .brand {
-    font-size: 18px;
-    gap: 5px;
-  }
   .brand img {
     width: 99px;
   }
@@ -518,11 +511,6 @@ dialog .start {
   }
   .start {
     margin-top: 14px;
-  }
-}
-@media (max-width: 355px) {
-  .brand span {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -554,9 +554,6 @@ body[data-loading='true'] #gallery {
   }
 }
 @media (max-width: 400px) {
-  body[data-role='admin'] .brand span {
-    display: none;
-  }
   #filters button {
     padding: 0 8px;
   }
@@ -566,15 +563,7 @@ body[data-loading='true'] #gallery {
 }
 
 @media (max-width: 370px) {
-  .mast .brand span {
-    display: none;
-  }
   body[data-role='admin'] .brand img {
     width: 80px;
-  }
-}
-@media (min-width: 401px) and (max-width: 450px) {
-  body[data-role='admin'] .brand span {
-    display: none;
   }
 }
