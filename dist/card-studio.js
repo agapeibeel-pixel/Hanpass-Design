@@ -1,3 +1,5 @@
+import { enableReviews } from './studio/review.js';
+import { resized,loadBrand } from './studio/artwork.js';
 import { translateRun, clearLayout } from './card-layout.js';
 import { paintText } from './card-raster.js';
 import { loadRemaining } from './card-pages.js';
@@ -44,8 +46,8 @@ sheet.textContent = `
   /* SVG masks hide pixels, but their oversized photo rectangles still intercept clicks.
      Only editable layers should receive pointer events. Keep this out of saved artwork. */
   :host>svg * {pointer-events:none}
-  :host>svg :is(text,tspan,image) {pointer-events:visiblePainted;cursor:move;touch-action:none}
-  text:hover, image:hover {outline:1px dashed var(--ring)}
+  :host>svg :is(text,tspan,image,[data-part="shape"]) {pointer-events:visiblePainted;cursor:move;touch-action:none}
+  text:hover, image:hover, [data-part="shape"]:hover {outline:1px dashed var(--ring)}
   [data-locked="true"] {cursor:default;outline:none!important;touch-action:auto}
 `;
 shadow.append(sheet);
@@ -361,7 +363,7 @@ function restore(direction) {
 $('undo').onclick = () => restore('undo');
 $('redo').onclick = () => restore('redo');
 document.addEventListener('keydown', (event) => {
-  if (!project || busy || $('dialog').open || event.defaultPrevented || event.isComposing ||
+  if (!project || busy || document.querySelector('dialog[open]') || event.defaultPrevented || event.isComposing ||
       event.altKey || !(event.ctrlKey || event.metaKey)) return;
   // Keep the browser's character-level undo while typing, including IME input.
   if (event.target.isContentEditable || event.target.closest?.('input, textarea, select')) return;
@@ -390,6 +392,9 @@ function changeTab(kind) {
 }
 $('text-tab').onclick = () => changeTab('text');
 $('image-tab').onclick = () => changeTab('image');
+$('artboard').parentElement.addEventListener('selectionchange',()=>{
+  $('layer-list').querySelector('.current-field')?.classList.remove('current-field');
+});
 const controls = canvasControls({
   artboard: $('artboard'),
   shadow,
@@ -421,11 +426,16 @@ const controls = canvasControls({
   },
 });
 function selectField(el, target, focus = true) {
+  if(el.dataset.part==='shape')return;
+  if(!focus && controls.selected===el && el.isConnected)document.querySelector('.props-scroll').scrollTop=0;
   if (tab !== el.localName) {
     tab = el.localName;
     inspector();
   }
   const field = $('layer-list').children[layers().indexOf(el)];
+  if(field && !focus) {
+    for(const item of $('layer-list').children)item.classList.toggle('current-field',item===field);
+  }
   if (!field) return;
   const input = tab === 'text' && !isLocked(el) && field.querySelectorAll('textarea')[runIndex(el, target)];
   if (matchMedia('(min-width:791px)').matches) {
@@ -436,13 +446,14 @@ function selectField(el, target, focus = true) {
     const pane = document.querySelector('.props-scroll');
     const area = pane.getBoundingClientRect();
     const box = (input || field).getBoundingClientRect();
-    if (box.top < area.top || box.bottom > area.bottom) pane.scrollTop += box.top - area.top - 40;
+    if (focus && (box.top < area.top || box.bottom > area.bottom)) pane.scrollTop += box.top - area.top - 40;
   }
 }
 function toggleLock(el) {
   if (!manager()) return;
   controls.choose(null);
   snapshot();
+  delete el.dataset.link;
   if (isLocked(el)) el.removeAttribute('data-locked');
   else el.setAttribute('data-locked', 'true');
   inspector();
@@ -1127,6 +1138,7 @@ $('export').onclick = () => {
     '카드뉴스 내보내기',
     `<label class="dialog-field">파일 형식<select id="format"><option value="png">PNG 이미지</option><option value="svg">편집 가능한 SVG</option></select></label>
     <label class="dialog-field">아트보드 범위<select id="range"><option value="all">전체 아트보드</option><option value="current">현재 아트보드</option></select></label>
+    <label class="dialog-field">출력 규격<select id="campaign"><option value="original">원본 비율</option><option value="social">SNS 세 가지 규격 · 1:1, 4:5, 9:16</option></select></label>
     <label class="dialog-field" id="size-field">PNG 해상도<select id="export-scale"></select></label>
     <p class="help-text" id="size-info" role="status"></p>
     <p class="dialog-note" id="zip-note">여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.</p>
@@ -1145,11 +1157,14 @@ $('export').onclick = () => {
   const download = action('다운로드', async () => {
     const format = $('format').value, pages = selection(), scale = Number(scales.value);
     const files = [];
-    for (const page of pages) {
+    const social=$('campaign').value==='social';
+    if(social && pages.some(p=>p.svg.querySelector('[data-part="logo"]')))await loadBrand();
+    for (const source of pages) for(const height of (social?[1080,1350,1920]:[null])){
+      const page=height?resized(source,height):source;
       const blob =
         format === 'png' ? await raster(page, { scale }) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
-      const name = pad(project.pages.indexOf(page) + 1) + '-' + filename(page.name) + '.' + format;
-      if (pages.length === 1) window.HanpassExport.download(blob, name);
+      const name = pad(project.pages.indexOf(source) + 1) + '-' + filename(page.name) + (height?'-1080x'+height:'') + '.' + format;
+      if (pages.length === 1 && !social) window.HanpassExport.download(blob, name);
       else files.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
     }
     if (files.length)
@@ -1160,21 +1175,23 @@ $('export').onclick = () => {
   function updateSizes() {
     const png = $('format').value === 'png';
     const pages = selection();
-    $('zip-note').hidden = pages.length === 1;
+    const social=$('campaign').value==='social';
+    $('zip-note').hidden = !social && pages.length === 1;
+    $('zip-note').textContent=T(social?'원본을 자르지 않고 여백을 더해 규격별로 ZIP에 담습니다.':'여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.');
     $('size-field').hidden = !png;
     body.querySelector('.error').textContent = '';
     download.disabled = false;
     if (!png) {
-      $('size-info').textContent = T('원본 크기와 벡터, 포함된 이미지를 유지합니다.');
+      $('size-info').textContent = T(social?'벡터와 포함된 이미지를 유지합니다.':'원본 크기와 벡터, 포함된 이미지를 유지합니다.');
       return;
     }
     const previous = scales.value;
     scales.replaceChildren();
     for (const scale of [1, 2]) {
-      const sizes = pages.map(page => outputSize(page, scale));
+      const sizes = (social?[1080,1350,1920].map(height=>({width:1080,height})):pages).map(page => outputSize(page, scale));
       const dimensions = new Set(sizes.map(({w,h}) => w + ' × ' + h + ' px'));
       const label = T(scale === 1 ? '원본 크기 (1×)' : '고해상도 (2×)');
-      const size = dimensions.size === 1 ? [...dimensions][0] : T('카드별 크기 적용');
+      const size = social ? 1080*scale+' × '+[1080,1350,1920].map(h=>h*scale).join(' / ')+' px' : dimensions.size === 1 ? [...dimensions][0] : T('카드별 크기 적용');
       const option = new Option(label + ' · ' + size, scale);
       option.disabled = sizes.some(size => !size.supported);
       scales.add(option);
@@ -1186,7 +1203,7 @@ $('export').onclick = () => {
       ? '화면 확대 비율과 관계없이 무손실 PNG로 저장합니다.'
       : 'PNG는 한 변 8,192px, 총 2,400만 픽셀까지 지원합니다. 더 큰 원본은 SVG로 저장하세요.');
   }
-  $('format').onchange = $('range').onchange = updateSizes;
+  $('campaign').onchange = $('format').onchange = $('range').onchange = updateSizes;
   updateSizes();
 };
 const sharedKey = 'hanpass-cardnews-templates-v1';
@@ -1800,6 +1817,22 @@ async function start() {
       setCountry(new URLSearchParams(location.search).get('country') ?? localStorage.getItem(countryKey()));
     shell();
     if (cloud) {
+      enableReviews({cloud,admin:adminPage,request,modal,action,make,raster,filename,notice,
+        async submitVersion(){
+          if(project.pages.some(page=>!page.svg)||missingImages(project.pages).length)
+            throw Error(T('모든 카드를 불러온 후 다시 시도해 주세요.'));
+          if(!project.savedAt&&change===persisted)changed();
+          await persist();
+          const id=project.id;
+          for(let i=0;i<40;i++){
+            const revision=cloud.savedRevision(id);
+            if(revision)return {project:id,revision};
+            if(cloud.conflict(id))break;
+            await new Promise(resolve=>setTimeout(resolve,200));
+          }
+          throw Error(T('클라우드 저장 상태를 확인하고 다시 요청해 주세요.'));
+        }
+      });
       cloud.listen((message, doc, result, source) => {
         if (project && (!source || source.id === project.id) && change === persisted)
           status(message, message.includes('충돌') || message.includes('다른 창'));

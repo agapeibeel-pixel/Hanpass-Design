@@ -27,6 +27,7 @@
         <button id="shared">템플릿</button><button id="library">내 작업</button>
       </nav><!-- end -->
       <div class="spacer"></div>
+      <button id="review-list" class="quiet" aria-label="검수함" title="검수함" hidden><i data-icon="review"></i><span>검수함</span></button>
       <!-- admin --><button id="guide" class="quiet" title="작업 가이드" aria-label="작업 가이드" hidden>
         <i data-icon="book"></i>작업 가이드
       </button><!-- end -->
@@ -120,6 +121,7 @@
           <!-- admin --><button id="link-images" data-action="brandSolid" class="button" hidden></button>
           <button id="publish" data-action="neutralOutline" class="button" hidden>
             <i data-icon="layers"></i>템플릿 공유</button><!-- end -->
+          <!-- staff --><button id="review-send" hidden aria-label="검수 요청" title="검수 요청" data-action="neutralOutline" class="button"><i data-icon="review"></i><span>검수 요청</span></button><!-- end -->
           <button id="preview" aria-label="미리보기" data-action="neutralOutline" class="button"><i data-icon="eye"></i><span>미리보기</span></button>
           <button id="export" data-action="brandSolid" class="button primary">
             <i data-icon="download"></i>내보내기
@@ -132,6 +134,7 @@
             <button data-tool="cards" aria-pressed="true"><i data-icon="stack"></i>템플릿</button>
             <button data-tool="design" aria-pressed="false"><i data-icon="sliders"></i>디자인</button>
             <button data-tool="insert" aria-pressed="false"><i data-icon="plus"></i>요소 추가</button>
+            <button data-tool="checks" aria-pressed="false"><i data-icon="globe"></i>번역·검사</button>
           </div>
           <div id="tool-content"></div>
         </aside>

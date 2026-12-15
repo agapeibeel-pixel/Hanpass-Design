@@ -1,3 +1,6 @@
+import { checkTools } from './checks.js';
+import { objectPanel } from './objects.js';
+import { visibleItems } from './geometry.js';
 import {
   resized,
   artwork,
@@ -80,6 +83,7 @@ export function miniStudio(ctx) {
   const inset = html('div', 'safe-area');
   inset.hidden = true;
   stage.append(inset);
+  let category = 0;
   let mode = 'cards',
     size = 1350,
     renderId = 0;
@@ -101,6 +105,7 @@ export function miniStudio(ctx) {
     previews.forEach((url) => URL.revokeObjectURL(url));
     previews.clear();
     host.replaceChildren();
+    category = 0;
     mode = 'cards';
     size = 1350;
     $('layer-actions').replaceChildren();
@@ -260,6 +265,17 @@ export function miniStudio(ctx) {
   async function cards(id) {
     sizeChooser();
     heading('한패스 템플릿');
+    const selector = html('select', 'template-category');
+    selector.setAttribute('aria-label', T('템플릿 분류'));
+    ['추천', '해외 송금', '카드와 월렛', '캠페인', '생활과 안전'].forEach((word, i) =>
+      selector.add(new Option(T(word) + ' · 6', i)),
+    );
+    selector.value = category;
+    selector.onchange = () => {
+      category = Number(selector.value);
+      tools();
+    };
+    host.append(selector);
     hint('선택한 시안을 다음 카드로 추가합니다.');
     const grid = html('div', 'presets');
     host.append(grid);
@@ -270,7 +286,15 @@ export function miniStudio(ctx) {
     );
     const photos = await resources();
     if (id !== renderId) return;
+    // Keep only the six visible previews in memory.
+    for (const [key, url] of previews) {
+      if (!key.startsWith(size + '-') || Math.floor(Number(key.split('-')[1]) / 6) !== category) {
+        URL.revokeObjectURL(url);
+        previews.delete(key);
+      }
+    }
     presets.forEach(([name], i) => {
+      if (Math.floor(i / 6) !== category) return;
       const el = button(name, () => insert(artwork(i, size, photos)));
       const img = html('img');
       img.alt = '';
@@ -423,6 +447,45 @@ export function miniStudio(ctx) {
       btn.style.fontSize = Math.max(14, k * 270) + 'px';
       row(host).append(btn);
     }
+    heading('도형');
+    const shapesBar = row(host, 'shape-buttons');
+    for (const [i, title] of ['사각형', '원', '삼각형', '말풍선'].entries()) {
+      shapesBar.append(
+        button(
+          title,
+          () =>
+            edit((svg) => {
+              const { x, y, width: w, height: h } = svg.viewBox.baseVal;
+              const d = w * 0.24;
+              const specs = [
+                ['rect', { width: 200, height: 140, rx: 14 }],
+                ['ellipse', { cx: 100, cy: 100, rx: 100, ry: 100 }],
+                ['path', { d: 'M100 0 200 174H0Z' }],
+                [
+                  'path',
+                  {
+                    d: 'M18 0H182Q200 0 200 18V118Q200 136 182 136H75L35 170V136H18Q0 136 0 118V18Q0 0 18 0Z',
+                  },
+                ],
+              ];
+              const [tag, attr] = specs[i];
+              const fill = svg.querySelector('[data-part="base"]')?.getAttribute('fill');
+              const el = node(tag, {
+                ...attr,
+                'data-part': 'shape',
+                'data-name': T(title),
+                fill: palette.slice(0, 4).includes(fill) ? '#ffffff' : '#114cd1',
+                transform:
+                  'translate(' + (x + (w - d) / 2) + ' ' + (y + (h - d) / 2) + ') scale(' + d / 200 + ')',
+              });
+              svg.append(el);
+              return el;
+            }),
+          'shape' + i,
+          true,
+        ),
+      );
+    }
     heading('이미지');
     const picker = html('input');
     picker.type = 'file';
@@ -466,7 +529,15 @@ export function miniStudio(ctx) {
     host.replaceChildren();
     for (const el of document.querySelectorAll('[data-tool]'))
       el.setAttribute('aria-pressed', el.dataset.tool === mode);
-    Promise.resolve(mode === 'cards' ? cards(id) : mode === 'design' ? design(id) : insertPanel())
+    Promise.resolve(
+      mode === 'cards'
+        ? cards(id)
+        : mode === 'design'
+          ? design(id)
+          : mode === 'checks'
+            ? checkTools(ctx, host, { html, button, row, heading, hint })
+            : insertPanel(),
+    )
       .then(() => {
         if (id === renderId) host.scrollTop = offset;
       })
@@ -501,15 +572,23 @@ export function miniStudio(ctx) {
     const list = $('stack-list');
     list.replaceChildren();
     if (!$('stack-panel').open || !ctx.doc) return;
-    const entries = [...current().svg.querySelectorAll('text,image')].filter(
-      (el) => !el.closest('defs,mask,symbol,pattern,clipPath,[display="none"]'),
-    );
+    const entries = visibleItems(current().svg);
+    const selection = new Set(controls.items);
     for (const el of entries.reverse()) {
       const label = el.localName === 'text' ? el.textContent.slice(0, 64) : el.dataset.name || T('이미지');
       const btn = button(
         '',
-        () => focus(el),
-        isLocked(el) ? 'lock' : el.localName === 'text' ? 'type' : 'image',
+        (e) => {
+          controls.toggle(el, e.shiftKey);
+          if (controls.items.length === 1 && controls.selected === el) ctx.selectField(el, el, false);
+        },
+        isLocked(el)
+          ? 'lock'
+          : el.localName === 'text'
+            ? 'type'
+            : el.dataset.part === 'shape'
+              ? 'square'
+              : 'image',
         true,
       );
       btn.title = label;
@@ -518,110 +597,12 @@ export function miniStudio(ctx) {
       caption.textContent = label;
       btn.append(caption);
       btn.disabled = isLocked(el);
-      btn.setAttribute('aria-pressed', String(controls.selected === el));
+      btn.setAttribute('aria-pressed', String(selection.has(el)));
       list.append(btn);
     }
   }
   $('stack-panel').ontoggle = stack;
-  function layerActions() {
-    stack();
-    const area = $('layer-actions');
-    area.replaceChildren();
-    const el = controls.selected;
-    if (!el || isLocked(el) || !el.isConnected || el.closest('defs,symbol')) return;
-    const frameGroup = el.closest('[data-part="frame"]');
-    const unit = frameGroup || el;
-    if (unit.querySelector('[data-locked="true"]')) return;
-    const group = row(area);
-    const siblings = [...unit.parentElement.children].filter((child) =>
-      child.matches('text,image,[data-part="frame"],[data-part="layout"]'),
-    );
-    const protectedUnit = (item) => isLocked(item) || item?.querySelector('[data-locked="true"]');
-    const index = siblings.indexOf(unit);
-    const action = (title, symbol, fn, disabled = false) => {
-      const b = button(
-        title,
-        () =>
-          edit(() => {
-            fn();
-            return el.isConnected ? el : null;
-          }, true),
-        symbol,
-        true,
-      );
-      b.disabled = disabled;
-      group.append(b);
-    };
-    action(
-      '앞으로 가져오기',
-      'up',
-      () => siblings[index + 1].after(unit),
-      !siblings[index + 1] || protectedUnit(siblings[index + 1]),
-    );
-    action(
-      '뒤로 보내기',
-      'down',
-      () => siblings[index - 1].before(unit),
-      !siblings[index - 1] || protectedUnit(siblings[index - 1]),
-    );
-    if (!frameGroup)
-      action('요소 복제', 'copy', () => {
-        const copy = el.cloneNode(true);
-        copy.removeAttribute('id');
-        copy.querySelectorAll('[id]').forEach((part) => part.removeAttribute('id'));
-        copy.setAttribute('transform', 'translate(18 18) ' + (copy.getAttribute('transform') || ''));
-        el.after(copy);
-      });
-    action('요소 삭제', 'trash', () => unit.remove());
-    if (frameGroup) {
-      const crop = row(area);
-      for (const [title, scale] of [
-        ['축소', 0.9],
-        ['확대', 1.1],
-        ['원래대로', 0],
-      ]) {
-        crop.append(
-          button(title, () =>
-            edit(() => {
-              if (!scale) el.removeAttribute('transform');
-              else {
-                const m = el.transform.baseVal.consolidate()?.matrix || new DOMMatrix();
-                const v = new DOMMatrix().translate(170, 170).scale(scale).translate(-170, -170).multiply(m);
-                el.setAttribute('transform', 'matrix(' + [v.a, v.b, v.c, v.d, v.e, v.f].join(' ') + ')');
-              }
-              return el;
-            }),
-          ),
-        );
-      }
-    }
-  }
-  stage.addEventListener('selectionchange', layerActions);
-  document.addEventListener('keydown', (event) => {
-    const el = controls.selected;
-    if (
-      !ctx.doc ||
-      ctx.busy ||
-      !el?.isConnected ||
-      isLocked(el) ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.target.closest('input, textarea, select, [contenteditable]') ||
-      document.querySelector('dialog[open]')
-    )
-      return;
-    const key = event.key;
-    const group = $('layer-actions').firstElementChild;
-    if (!group) return;
-    if (key === 'Delete' || key === 'Backspace') {
-      event.preventDefault();
-      group.lastElementChild.click();
-    } else if ((event.metaKey || event.ctrlKey) && key.toLowerCase() === 'd') {
-      event.preventDefault();
-      group.querySelector('[aria-label="' + T('요소 복제') + '"]')?.click();
-    }
-  });
-
+  objectPanel(ctx, stage, { html, button, row, stack });
   function refresh() {
     const page = current();
     size = sizes.includes(page.height) && page.width === 1080 ? page.height : 1350;

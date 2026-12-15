@@ -492,3 +492,45 @@ test('Workers previews isolate storage and sign-in even with dashboard defaults'
   }
   assert.equal((await worker.fetch(request('/api/projects/' + id, 'PUT', {}), env)).status, 403);
 });
+
+test('reviewers see only submitted staff versions and cannot change a decision or approve themselves', async () => {
+  const env=environment();
+  const send=(user,path='',input)=>api(request('/api/reviews'+path,input?'POST':'GET',input),env,user);
+  const save=async(user,content,revision=0,space='staff')=>{
+    const ref=await upload(env,user,content,space);
+    const document={...documentFor(ref),workspace:space};
+    const res=await api(request('/api/projects/'+id,'PUT',{document,revision}),env,user);
+    assert.equal(res.status,200);
+  };
+  const input={project:id,revision:1};
+  const yes={state:'approved',feedback:'OK'};
+  await save(staff,'original');
+  assert.equal((await send(other,'',input)).status,409);
+  assert.equal((await send(staff,'?inbox=team')).status,403);
+  const original=await send(staff,'',input);
+  assert.equal(original.status,201);
+  const key='/'+(await original.json()).id;
+  assert.equal((await send(staff,'',input)).status,409);
+  await save(staff,'next',1);
+  assert.equal((await send(admin,key+'/0')).status,200);
+  assert.equal(await (await send(admin,key+'/0')).text(),'original');
+  assert.equal((await send(other,key+'/0')).status,404);
+  assert.equal((await send(admin,key+'/1')).status,404);
+  assert.equal((await send(staff,key,yes)).status,403);
+  assert.equal((await send(admin,key,{state:'changes',feedback:' '})).status,400);
+  assert.equal((await send(admin,key,yes)).status,200);
+  assert.equal((await send(admin,key,yes)).status,409);
+  const mine=(await (await send(staff)).json()).reviews;
+  assert.deepEqual(mine.map(r=>[r.revision,r.state]),[[1,'approved']]);
+  assert.equal((await (await send(other)).json()).reviews.length,0);
+  const second=await send(staff,'',{...input,revision:2});
+  const note={state:'changes',feedback:'날짜 확인'};
+  assert.equal((await send(admin,'/'+(await second.json()).id,note)).status,200);
+  assert.equal((await (await send(admin,'?inbox=team')).json()).reviews.length,2);
+  await save(admin,'mine');
+  const own=await send(admin,'',input);
+  assert.equal((await send(admin,'/'+(await own.json()).id,yes)).status,409);
+  const another={email:'design2@hanpass.com'};
+  await save(another,'admin draft',0,'admin');
+  assert.equal((await send(another,'',input)).status,409);
+});
