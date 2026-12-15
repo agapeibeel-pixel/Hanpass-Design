@@ -46,6 +46,7 @@ export const landing = `<!doctype html>
     <a class="brand" href="/"><img src="/intro/hanpass.svg" alt="hanpass" /></a>
     <nav id="links">
       <a href="#gallery" data-en="Templates">템플릿</a>
+      <a href="/studio/planner/" data-en="Card planner">카드뉴스 기획</a>
       <a href="/studio#mine" data-en="My projects">내 작업</a>
       <button id="guide" data-en="How to use" aria-haspopup="dialog">이용 가이드</button>
     </nav>

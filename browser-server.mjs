@@ -20,7 +20,7 @@ http.createServer(async(req,res)=>{try{
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(req.method==='HEAD'?undefined:landing);
    return;
  }
- const entry=pathname==='/design-system'?'/design-system.html':['/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
+ const entry=pathname==='/studio/planner/'?'/studio/planner/index.html':pathname==='/design-system'?'/design-system.html':['/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
  const target=path.resolve(root,'.'+entry);
  if(!target.startsWith(root+path.sep)){res.writeHead(403).end();return}
  let bytes=await readFile(target);

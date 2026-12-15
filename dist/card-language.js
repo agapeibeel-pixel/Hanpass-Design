@@ -231,6 +231,7 @@ const english = {
   '작업 이름': 'Project name',
   '편집 시작': 'Start editing',
   '카드뉴스 보관함': 'Project library',
+  '카드뉴스 기획': 'Card planner',
   '내 작업': 'My projects',
   '등록된 공유 템플릿이 없습니다.': 'No templates have been published yet.',
   '저장한 카드뉴스가 없습니다.': 'No saved projects yet.',
