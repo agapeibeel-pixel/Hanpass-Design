@@ -1,7 +1,4 @@
-import { sampleCatalog } from '../dist/sample-templates.js';
 import { icon as studioIcon } from '../dist/card-icons.js';
-
-const samples = sampleCatalog();
 
 // Keep public artwork separate from the authenticated studio and its API.
 export const introAssets = new Set([
@@ -14,7 +11,6 @@ export const introAssets = new Set([
   '/intro/intro.css',
   '/gallery.css',
   '/intro/gallery.js',
-  ...samples.map((entry) => entry.cover),
   '/intro/intro.js',
   '/intro/motion.wasm',
   '/intro/hanpass.svg',
@@ -147,11 +143,12 @@ export const landing = `<!doctype html>
     </div>
     <div id="gallery-grid"></div>
     <div id="gallery-state" hidden>
-      ${studioIcon('search')}
-      <span role="status" data-en="No matching templates.">검색 조건에 맞는 템플릿이 없습니다.</span>
+      ${studioIcon('folder')}
+      <span id="gallery-empty" role="status" data-en="No templates have been published yet.">아직 공개된 템플릿이 없습니다.</span>
+      <span id="gallery-no-match" role="status" hidden data-en="No matching templates.">검색 조건에 맞는 템플릿이 없습니다.</span>
       <button id="reset" data-action="neutralWeak" data-size="small" data-en="Clear filters">검색 조건 초기화</button>
     </div>
-    <p id="gallery-error" hidden data-en="Could not load new covers. Showing sample designs.">새 표지를 불러오지 못해 기본 디자인만 표시합니다.</p>
+    <p id="gallery-error" hidden data-en="Could not load templates. Please refresh the page.">템플릿을 불러오지 못했습니다. 새로고침해 주세요.</p>
     <template id="cover-card">
       <button class="template" aria-haspopup="dialog">
         <span class="cover">
@@ -162,7 +159,6 @@ export const landing = `<!doctype html>
         <span class="template-title"><b></b><small></small></span>
       </button>
     </template>
-    <script id="sample-covers" type="application/json">${JSON.stringify(samples).replaceAll('<','\\u003c')}</script>
   </section>
   </main>
   <dialog id="preview" aria-labelledby="preview-title">

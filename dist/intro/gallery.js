@@ -2,27 +2,28 @@
 // the template ID to the current editable document after the sign-in redirect.
 export function initGallery() {
   const byId = (id) => document.getElementById(id);
-  const samples = JSON.parse(byId('sample-covers').textContent);
   const query = byId('query'),
     sort = byId('sort'),
     preview = byId('preview');
   const filters = [...byId('filters').children];
-  let published = [],
+  let published = null,
     english = false,
     filter = 'all';
 
   function render() {
-    const title = (entry) => (english && entry.english) || entry.title;
+    if (!published) return;
     const search = query.value.trim().toLocaleLowerCase();
-    const visible = [...published, ...samples].filter((entry) => {
+    const visible = published.filter((entry) => {
       const ratio = entry.width / entry.height;
       const match = filter === 'all' || Math.abs(ratio - (filter === 'square' ? 1 : 0.8)) < 0.005;
-      return match && title(entry).toLocaleLowerCase().includes(search);
+      return match && entry.title.toLocaleLowerCase().includes(search);
     });
     if (sort.value === 'title')
-      visible.sort((a, b) => title(a).localeCompare(title(b), document.documentElement.lang));
+      visible.sort((a, b) => a.title.localeCompare(b.title, document.documentElement.lang));
     byId('result-count').textContent = visible.length;
     byId('gallery-state').hidden = visible.length > 0;
+    byId('gallery-empty').hidden = published.length > 0;
+    byId('gallery-no-match').hidden = byId('reset').hidden = !published.length;
     byId('gallery-grid').replaceChildren(
       ...visible.map((entry, index) => {
         const card = byId('cover-card').content.firstElementChild.cloneNode(true);
@@ -41,12 +42,12 @@ export function initGallery() {
         img.src = entry.cover;
         img.style.width = Math.min(100, ratio * 110) + '%';
         img.style.aspectRatio = entry.width + ' / ' + entry.height;
-        card.querySelector('b').textContent = title(entry);
+        card.querySelector('b').textContent = entry.title;
         card.querySelector('small').textContent = format;
         card.querySelector('.cover-count span').textContent = count;
         card.querySelector('.open-card span').textContent = english ? 'Preview' : '미리보기';
         card.onclick = () => {
-          byId('preview-title').textContent = title(entry);
+          byId('preview-title').textContent = entry.title;
           byId('preview-meta').textContent = count + ' · ' + entry.width + ' × ' + entry.height + ' px';
           byId('preview-cover').src = entry.cover;
           byId('edit-design').href = '/studio?template=' + encodeURIComponent(entry.id);
@@ -97,8 +98,10 @@ export function initGallery() {
       byId('gallery-error').hidden = true;
       render();
     } catch {
-      published = [];
-      render();
+      published = null;
+      byId('gallery-grid').replaceChildren();
+      byId('result-count').textContent = '';
+      byId('gallery-state').hidden = true;
       byId('gallery-error').hidden = false;
     }
   }

@@ -44,9 +44,16 @@
           <i data-icon="settings"></i>관리자 관리
         </button>
       </div>
-      <p id="admin-denied" role="status" hidden>
-        <strong></strong> · <span>현재 계정에는 관리자 권한이 없습니다. 최고 관리자에게 권한을 요청하세요.</span>
-      </p>
+      <div id="admin-denied" role="status" hidden>
+        <div>
+          <strong></strong> · <span>현재 계정에는 관리자 권한이 없습니다.</span>
+          <p>관리자 계정이 따로 있다면 로그아웃한 뒤 관리자 로그인을 눌러 주세요.</p>
+        </div>
+        <div class="admin-actions">
+          <a href="/cdn-cgi/access/logout" target="_blank" rel="noopener noreferrer" data-action="neutralOutline" data-size="small">로그아웃</a>
+          <a href="/admin" data-action="brandSolid" data-size="small">관리자 로그인</a>
+        </div>
+      </div>
       <div class="catalog-head">
         <div>
           <div class="title-line">
@@ -86,10 +93,6 @@
       </div>
       <div id="gallery-grid" aria-live="polite"></div>
       <p id="gallery-state" role="status"></p>
-      <section id="examples" hidden>
-        <h2>예시 템플릿</h2>
-        <div id="example-grid"></div>
-      </section>
     </main>
     <main id="workspace" hidden>
       <header class="page-heading">
