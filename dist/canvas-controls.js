@@ -108,6 +108,7 @@ export function canvasControls({
     finishEdit();
     cancel();
     selected = element;
+    stage.dispatchEvent(new Event('selectionchange'));
     activeRun = run;
     frame.hidden = true;
     bar.replaceChildren();
@@ -216,6 +217,7 @@ export function canvasControls({
     if (!gesture) return;
     gesture.animation?.cancel();
     gesture = null;
+    stage.classList.remove('snap-x','snap-y');
     frame.classList.remove('dragging');
     frame.style.transform = '';
     position();
@@ -258,7 +260,13 @@ export function canvasControls({
       const margin = Math.min(18, box.width / 2, box.height / 2);
       dx = Math.max(board.left - box.right + margin, Math.min(board.right - box.left - margin, dx));
       dy = Math.max(board.top - box.bottom + margin, Math.min(board.bottom - box.top - margin, dy));
-      movement = movement.translate(dx, dy);
+      const xGap = (board.left + board.right - box.left - box.right) / 2 - dx;
+      const yGap = (board.top + board.bottom - box.top - box.bottom) / 2 - dy;
+      const snapX = !e.altKey && Math.abs(xGap) < 5;
+      const snapY = !e.altKey && Math.abs(yGap) < 5;
+      stage.classList.toggle('snap-x', snapX);
+      stage.classList.toggle('snap-y', snapY);
+      movement = movement.translate(dx + (snapX ? xGap : 0), dy + (snapY ? yGap : 0));
     }
     const transform = matrix(movement);
     dragged = true;
@@ -340,8 +348,8 @@ export function canvasControls({
     const el = e.target.closest?.('text,image');
     if (!el || (!manager() && isLocked(el))) return;
     choose(el);
-    selectField(el, e.target);
-    if (el.localName === 'image' && !isLocked(el) && e.detail === 1) replaceImage(el);
+    selectField(el, e.target, false);
+    if (el.localName === 'image' && !isLocked(el) && e.detail === 2) replaceImage(el);
   });
   shadow.addEventListener('dblclick', (e) => {
     if (!dragged && selected && e.target.closest?.('text') === selected) beginText(e.target);
@@ -356,10 +364,10 @@ export function canvasControls({
   document.addEventListener(
     'pointerdown',
     (e) => {
-      if (!stage.contains(e.target) && !e.target.closest('.props')) choose(null);
+      if (!stage.contains(e.target) && !e.target.closest('.props,.toolbox')) choose(null);
     },
     true,
   );
   new ResizeObserver(() => position()).observe(artboard);
-  return { choose, position, finishEdit };
+  return { choose, position, finishEdit, get selected(){ return selected; } };
 }

@@ -5,7 +5,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 const root=path.resolve('dist');
-const types={'.txt':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.webm':'video/webm','.json':'application/json','.zip':'application/zip'};
+const types={'.jpeg':'image/jpeg','.txt':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.webm':'video/webm','.json':'application/json','.zip':'application/zip'};
 http.createServer(async(req,res)=>{try{
  const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
  if(pathname==='/gallery.json'){
@@ -20,7 +20,7 @@ http.createServer(async(req,res)=>{try{
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(req.method==='HEAD'?undefined:landing);
    return;
  }
- const entry=pathname==='/studio/planner/'?'/studio/planner/index.html':pathname==='/design-system'?'/design-system.html':['/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
+ const entry=['/studio/planner/','/studio/planner'].includes(pathname)?'/index.html':pathname==='/design-system'?'/design-system.html':['/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
  const target=path.resolve(root,'.'+entry);
  if(!target.startsWith(root+path.sep)){res.writeHead(403).end();return}
  let bytes=await readFile(target);

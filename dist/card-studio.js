@@ -9,6 +9,7 @@ import { textRuns, runIndex, readRun, wrapRuns, alignText } from './card-text.js
 import { clean, serialize } from './card-svg.js';
 import { T, chromeLabels } from './card-language.js';
 import { editHistory } from './card-history.js';
+import { miniStudio, starter } from './studio/mini.js';
 import { icon } from './card-icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -195,6 +196,7 @@ function mount(next, index = 0) {
   galleryRun++;
   release();
   project = next;
+  mini.reset();
   edits = editHistory(project, invalidatePreview);
   active = index;
   tab = 'text';
@@ -247,6 +249,16 @@ function pageButton(page, index) {
     img.src = page.url || thumbnail(page);
     thumb.append(img);
     button.onclick = () => selectPage(index);
+    button.draggable = true;
+    button.ondragstart = event => event.dataTransfer.setData('application/x-hanpass-card',String(index));
+    button.ondragover = event => {
+      if (event.dataTransfer.types.includes('application/x-hanpass-card')) event.preventDefault();
+    };
+    button.ondrop = event => {
+      event.preventDefault();
+      const from = event.dataTransfer.getData('application/x-hanpass-card');
+      if (/^\d+$/.test(from)) mini.movePage(Number(from),index);
+    };
   } else {
     const retry = page.failed && !project.loading;
     const state = T(retry ? '다시 시도' : '불러오는 중');
@@ -278,6 +290,7 @@ function render() {
   historyButtons();
   resize();
   inspector();
+  mini.refresh();
   const strip = $('pages'),
     item = strip.children[active];
   const area = strip.getBoundingClientRect(),
@@ -326,6 +339,7 @@ function snapshot() {
 function updatePage() {
   missingControls();
   controls.position();
+  mini.stack();
   const page = current();
   page.ref = null;
   refreshFit();
@@ -475,7 +489,7 @@ function inspector() {
     heading.append(label);
     fields.append(heading);
     fields.addEventListener('focusin', (event) => {
-      if (event.target.localName !== 'textarea') controls.choose(el);
+      if (event.target.matches('select, input')) controls.choose(el);
     });
     if (manager()) {
       const locked = isLocked(el);
@@ -552,6 +566,7 @@ function textFields(el, fields, index, label) {
   sizeBox.append(sizeLabel, frame);
   function styleAll(key, value) {
     snapshot();
+    if (key === 'fill') el.removeAttribute('data-ink');
     if (key === 'font-size') clearLayout(el);
     el.setAttribute(key, value);
     for (const span of el.querySelectorAll('tspan'))
@@ -993,6 +1008,16 @@ function importDialog(append = false, initialFiles = []) {
   );
 }
 if (adminPage) {
+  $('new-brand').onclick = async () => {
+    if(busy) return;
+    busy = true;
+    try {
+      const page = await starter();
+      await fontReady;
+      mount({id:crypto.randomUUID(),title:T('새 카드뉴스'),pages:[page]});
+    } catch(error) { notice(error.message); }
+    finally { busy=false; }
+  };
   $('import').onclick = () => $('source-files').click();
   $('source-files').onchange = (e) => {
     if (e.target.files.length) importDialog(false, e.target.files);
@@ -1382,6 +1407,7 @@ function shell() {
   if (adminPage) {
     $('guide').hidden = false;
     $('admin-upload').hidden = !manager();
+    $('new-brand').hidden = !manager();
     $('admin-account').hidden = !manager() || !cloud;
   }
   if (manager() && cloud) {
@@ -1427,6 +1453,7 @@ function loadPendingCards() {
   }, refresh).then(() => {
     doc.loading = null;
     if (project !== doc) return;
+    mini.pages();
     if (doc.pages.some(page => page.failed)) {
       doc.pages.forEach((page, index) => { if (page.failed) refresh(index); });
       status('카드 불러오기 실패 · 다시 시도', true);
@@ -1633,6 +1660,7 @@ async function gallery(target) {
   section = target;
   project?.controller?.abort();
   release();
+  mini.reset();
   project = null;
   shadow.replaceChildren(sheet);
   $('layer-list').replaceChildren();
@@ -1739,6 +1767,18 @@ $('language').onchange = () => {
   if (project) render();
   else navigate(section);
 };
+const mini = miniStudio({
+  current, controls, snapshot, inspector, updatePage, selectField, selectPage, notice, dataURL,
+  get doc(){return project}, get index(){return active}, get busy(){return busy},
+  restructure(pages, next) {
+    controls.choose(null);
+    edits.structure(current(), next);
+    for (const p of project.pages) if (!pages.includes(p)) invalidatePreview(p);
+    project.pages = pages;
+    selectPage(pages.indexOf(next));
+    changed();
+  },
+});
 async function start() {
   try {
     cloud = await window.HanpassCloud;
@@ -1765,7 +1805,16 @@ async function start() {
           status(message, message.includes('충돌') || message.includes('다른 창'));
       });
     }
-    const requested = !adminPage && url.searchParams.get('template');
+    if (!adminPage && /^\/studio\/planner\/?$/.test(url.pathname)) {
+      const page = await starter();
+      await fontReady;
+      section = 'mine';
+      mount({id:crypto.randomUUID(),title:T('새 카드뉴스'),country:country||undefined,pages:[page]});
+      document.title = T('카드뉴스 기획') + ' · Hanpass';
+      url.pathname = '/studio';
+      history.replaceState(null,'',url);
+    }
+    const requested = !project && !adminPage && url.searchParams.get('template');
     if (requested) {
       busy = true;
       // Accept only template IDs. The API resolves the current published revision.

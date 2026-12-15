@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/card-studio.css" />
     <link rel="stylesheet" href="/gallery.css" />
     <link rel="stylesheet" href="/canvas-controls.css" />
+    <link rel="stylesheet" href="/studio/mini.css" />
     <script defer src="/cloud-store.js"></script>
     <script defer src="/design-storage.js"></script>
     <script defer src="/studio-export.js"></script>
@@ -68,6 +69,7 @@
           </div>
           <p id="catalog-caption"></p>
         </div>
+          <!-- admin --><button id="new-brand" class="planner-link" data-action="brandSolid" hidden>카드뉴스 기획</button><!-- end -->
         <!-- staff --><a class="planner-link" href="/studio/planner/" data-action="brandSolid">카드뉴스 기획</a><!-- end -->
         <label class="search"
           ><i data-icon="search"></i
@@ -118,12 +120,21 @@
           <!-- admin --><button id="link-images" data-action="brandSolid" class="button" hidden></button>
           <button id="publish" data-action="neutralOutline" class="button" hidden>
             <i data-icon="layers"></i>템플릿 공유</button><!-- end -->
+          <button id="preview" aria-label="미리보기" data-action="neutralOutline" class="button"><i data-icon="eye"></i><span>미리보기</span></button>
           <button id="export" data-action="brandSolid" class="button primary">
             <i data-icon="download"></i>내보내기
           </button>
         </div>
       </header>
       <div class="desk" id="desk" aria-busy="true">
+        <aside class="toolbox pane">
+          <div class="tool-tabs" role="group" aria-label="디자인 도구">
+            <button data-tool="cards" aria-pressed="true"><i data-icon="stack"></i>템플릿</button>
+            <button data-tool="design" aria-pressed="false"><i data-icon="sliders"></i>디자인</button>
+            <button data-tool="insert" aria-pressed="false"><i data-icon="plus"></i>요소 추가</button>
+          </div>
+          <div id="tool-content"></div>
+        </aside>
         <aside class="pages pane">
           <header class="panel-title">
             <i data-icon="layers"></i>
@@ -142,6 +153,7 @@
             </button><!-- end -->
           </header>
           <div id="pages" class="page-list"></div>
+          <div class="page-actions" id="page-actions"></div>
           <!-- admin --><div class="page-foot">
             <button id="drop-add" data-action="neutralOutline" data-size="small" class="add-board">
               <i data-icon="plus"></i>아트보드 추가
@@ -167,6 +179,7 @@
             </div>
           </div>
           <div class="canvas-tools">
+            <button id="safe" aria-pressed="false" title="점선은 내보내기에 포함되지 않습니다"><i data-icon="square"></i>데드존</button>
             <div class="tool-group">
               <button
                 id="prev"
@@ -219,11 +232,13 @@
             <h2>속성 편집</h2>
           </header>
           <div class="props-scroll">
+            <details id="stack-panel"><summary>레이어</summary><div id="stack-list"></div></details>
+            <div id="layer-actions"></div>
             <div class="tabs" role="group" data-segments aria-label="레이어 종류">
               <button id="text-tab" aria-pressed="true"><i data-icon="type"></i>텍스트</button
               ><button id="image-tab" aria-pressed="false"><i data-icon="image"></i>이미지</button>
             </div>
-            <p class="canvas-hint">문구는 더블클릭, 사진은 클릭하세요. 끌어서 위치를 바꿀 수 있어요.</p>
+            <p class="canvas-hint">문구와 사진은 더블클릭해 수정하고, 끌어서 이동하세요.</p>
             <section class="prop-section">
               <div class="section-title">
                 <h3 id="layer-heading">텍스트 레이어</h3>
@@ -235,6 +250,7 @@
         </aside>
       </div>
     </main>
+    <dialog id="proof"><div id="proof-view"></div><div id="proof-nav"></div></dialog>
     <dialog id="dialog">
       <div class="dialog-head">
         <h2 id="dialog-title"></h2>

@@ -166,7 +166,7 @@ export default {async fetch(req,env){
       return Response.redirect(new URL('/admin',url),302);
     }
     if(adminPage&&await roleFor(env,user.email)==='staff')return Response.redirect(new URL('/studio?open=admin',url),302);
-    if(adminPage||['/studio','/studio/'].includes(url.pathname)){
+    if(adminPage||['/studio','/studio/','/studio/planner','/studio/planner/'].includes(url.pathname)){
       const shell=await env.ASSETS.fetch(new Request(new URL('/',url)));
       if(!shell.ok)return shell;
       return new Response(req.method==='HEAD'?null:workspacePage(await shell.text(),adminPage),{
