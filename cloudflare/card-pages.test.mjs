@@ -8,6 +8,7 @@ function project() {
 
 test('a five-card template loads at most three more pages concurrently without replacing the edited cover', async () => {
   const pages = project();
+  const originalPages = [...pages];
   const waits = new Map();
   const refreshed = [];
   const done = loadRemaining(pages, new AbortController().signal, item =>
@@ -23,6 +24,7 @@ test('a five-card template loads at most three more pages concurrently without r
   waits.get(1)();
   await done;
   assert.deepEqual(refreshed, [3, 4, 2, 1]);
+  pages.forEach((page, i) => assert.equal(page, originalPages[i]));
   assert.deepEqual(pages.map(p => p.svg), ['edited', 1, 2, 3, 4]);
 });
 

@@ -203,6 +203,7 @@ async function openDocument(doc) {
       pageFrom(await window.HanpassDesignStorage.load(row.svgRef), row.name, row.svgRef),
     ),
   );
+  await fontReady;
   remember(doc);
   cloud?.opened(doc);
   mount({ id: doc.id, title: doc.title, pages, country: doc.country, savedAt: doc.updated });
@@ -1075,7 +1076,9 @@ $('export').onclick = () => {
   if (project.pages.some(page => !page.svg)) {
     $('range').value = 'current';
     $('range').disabled = true;
-    $('range').after(make('p', 'help-text', T('모든 카드를 불러오면 전체를 내보낼 수 있습니다.')));
+    const hint = make('p', 'help-text', T('모든 카드를 불러오면 전체를 내보낼 수 있습니다.'));
+    hint.id = 'range-hint';
+    $('range').after(hint);
   }
   const selection = () => $('range').value === 'all' ? project.pages : [current()];
   const scales = $('export-scale');
@@ -1396,7 +1399,7 @@ function loadPendingCards() {
     } else {
       if ($('range')?.disabled) {
         $('range').disabled = false;
-        $('range').nextElementSibling.remove();
+        $('range-hint')?.remove();
       }
       if (change !== persisted) persist().catch(saveFailure);
     }

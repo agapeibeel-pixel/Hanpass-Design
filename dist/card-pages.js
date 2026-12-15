@@ -10,7 +10,10 @@ export async function loadRemaining(pages, signal, load, refresh) {
       try {
         const loaded = await load(page.item, signal);
         if (signal.aborted) return;
-        pages[index] = loaded;
+        // A rename or history entry can already refer to this page object.
+        Object.assign(page, loaded);
+        delete page.item;
+        delete page.failed;
       } catch {
         if (signal.aborted) return;
         page.failed = true;
