@@ -1,6 +1,7 @@
+import {workspacePage} from './workspaces.mjs';
 import {publicGallery} from './covers.mjs';
 import {admins,isOwner,normalizeEmail,roleFor} from './admins.mjs';
-import {templates} from './templates.mjs';
+import {templates,withTemplates} from './templates.mjs';
 import {landing,introAssets} from './landing.mjs';
 import {createRemoteJWKSet, jwtVerify} from 'jose';
 
@@ -43,12 +44,27 @@ export function validateDocument(d,id){
   return {id,kind:'cardnews',title:d.title,pages,country:d.country,workspace:d.workspace==='admin'?'admin':'staff'};
 }
 
+// Old projects predate the workspace field. Preserve published originals in admin.
+const projectSpace = `COALESCE(json_extract(projects.document,'$.workspace'),
+  CASE WHEN EXISTS (SELECT 1 FROM card_templates t WHERE t.id=projects.id AND t.owner=projects.owner)
+       THEN 'admin' ELSE 'staff' END)`;
+
+// R2 keys for new uploads carry their workspace. Classify older owner-only keys
+// by the private project that references them, without rewriting existing files.
+const assetSpace = `CASE
+  WHEN assets.object_key LIKE '%/admin/%' THEN 'admin'
+  WHEN assets.object_key LIKE '%/staff/%' THEN 'staff'
+  WHEN EXISTS (SELECT 1 FROM projects, json_each(projects.document,'$.pages') p
+    WHERE projects.owner=assets.owner AND ${projectSpace}='admin'
+      AND json_extract(p.value,'$.svgRef')='/api/assets/'||assets.id) THEN 'admin'
+  ELSE 'legacy' END`;
+
 async function ownsAssets(env,doc,owner){
   const ids=[...new Set(doc.pages.map(p=>p.svgRef.slice(12)))];
   for(let i=0;i<ids.length;i+=50){
     const batch=ids.slice(i,i+50);
     const sql="SELECT count(*) n FROM assets WHERE owner=? AND content_type='application/octet-stream' AND id IN ("+batch.map(()=>'?').join(',')+")";
-    const row=await env.DB.prepare(sql).bind(owner,...batch).first();
+    const row=await withTemplates(env.DB,()=>env.DB.prepare(sql+` AND (${assetSpace}) IN (?, 'legacy')`).bind(owner,...batch,doc.workspace).first());
     if(row.n!==batch.length)return false;
   }
   return true;
@@ -66,7 +82,13 @@ export async function api(req,env,user){
   if(!env.DB||!env.FILES) return json({error:'저장소 연결을 준비 중입니다.'},503);
   if(path==='/api/templates'||path.startsWith('/api/templates/'))return templates(req,env,user,{json,readBody,validateDocument,ownsAssets});
   if(path==='/api/projects'&&req.method==='GET'){
-    const rows=await env.DB.prepare("SELECT document,revision,updated_at FROM projects WHERE owner=? AND json_extract(document,'$.kind')='cardnews' ORDER BY updated_at DESC").bind(owner).all();
+    const space=url.searchParams.get('workspace')??'staff';
+    if(!['admin','staff'].includes(space))return json({error:'작업 공간을 확인해 주세요.'},400);
+    if(space==='admin'&&await roleFor(env,owner)==='staff')return json({error:'관리자 전용 작업입니다.'},403);
+    const rows=await withTemplates(env.DB,()=>env.DB.prepare(`
+      SELECT document,revision,updated_at FROM projects
+      WHERE owner=? AND json_extract(document,'$.kind')='cardnews' AND ${projectSpace}=?
+      ORDER BY updated_at DESC`).bind(owner,space).all());
     return json({projects:rows.results.map(r=>({document:JSON.parse(r.document),revision:r.revision,updated:r.updated_at}))});
   }
   const project=path.match(/^\/api\/projects\/([a-f0-9-]+)$/i);
@@ -80,14 +102,19 @@ export async function api(req,env,user){
     const now=Date.now(),document=JSON.stringify({...d,updated:now});
     const result=revision===0
       ?await env.DB.prepare('INSERT OR IGNORE INTO projects(owner,id,document,revision,updated_at) VALUES(?,?,?,1,?)').bind(owner,d.id,document,now).run()
-      :await env.DB.prepare('UPDATE projects SET document=?,revision=revision+1,updated_at=? WHERE owner=? AND id=? AND revision=?').bind(document,now,owner,d.id,revision).run();
+      :await withTemplates(env.DB,()=>env.DB.prepare(`
+        UPDATE projects SET document=?,revision=revision+1,updated_at=?
+        WHERE owner=? AND id=? AND revision=? AND ${projectSpace}=?`).bind(document,now,owner,d.id,revision,d.workspace).run());
     if(!result.meta.changes)return json({error:'다른 창에서 수정된 디자인입니다. 새로고침 후 복사본으로 보관해 주세요.',conflict:true},409);
     return json({revision:revision+1,updated:now});
   }
   if(path==='/api/design-files'&&req.method==='POST'){
     if(req.headers.get('Content-Type')!=='application/octet-stream'||!req.body)return json({error:'원본 파일이 필요합니다.'},415);
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(owner)))).map(v=>v.toString(16).padStart(2,'0')).join('');
-    const id=crypto.randomUUID(),key=hash+'/'+id;
+    const space=url.searchParams.get('workspace')??'staff';
+    if(!['admin','staff'].includes(space))return json({error:'작업 공간을 확인해 주세요.'},400);
+    if(space==='admin'&&await roleFor(env,owner)==='staff')return json({error:'관리자 전용 작업입니다.'},403);
+    const id=crypto.randomUUID(),key=hash+'/'+space+'/'+id;
     // Streaming avoids loading the original file into Worker memory. Provider limits still apply.
     const object=await env.FILES.put(key,req.body,{httpMetadata:{contentType:'application/octet-stream'}});
     try{await env.DB.prepare('INSERT INTO assets(id,owner,object_key,content_type,byte_size,created_at) VALUES(?,?,?,?,?,?)').bind(id,owner,key,'application/octet-stream',object.size,Date.now()).run()}catch(e){await env.FILES.delete(key);throw e}
@@ -95,7 +122,9 @@ export async function api(req,env,user){
   }
   const asset=path.match(/^\/api\/assets\/([a-f0-9-]+)$/i);
   if(asset&&UUID.test(asset[1])&&['GET','HEAD'].includes(req.method)){
-    const record=await env.DB.prepare('SELECT object_key,content_type FROM assets WHERE id=? AND owner=?').bind(asset[1],owner).first();
+    const record=await withTemplates(env.DB,()=>env.DB.prepare(`
+      SELECT object_key,content_type,${assetSpace} AS space FROM assets WHERE id=? AND owner=?`).bind(asset[1],owner).first());
+    if(record?.space==='admin'&&await roleFor(env,owner)==='staff')return json({error:'관리자 전용 작업입니다.'},403);
     if(!record)return json({error:'이미지를 찾을 수 없습니다.'},404);
     const object=await env.FILES.get(record.object_key);if(!object)return json({error:'이미지를 찾을 수 없습니다.'},404);
     return new Response(req.method==='HEAD'?null:object.body,{headers:{'Content-Type':record.content_type,'Content-Length':String(object.size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...(record.content_type==='application/octet-stream'?{'Content-Disposition':'attachment; filename="design.svg"'}:{})}});
@@ -129,8 +158,11 @@ export default {async fetch(req,env){
     }
     if(adminPage&&await roleFor(env,user.email)==='staff')return Response.redirect(new URL('/studio?open=admin',url),302);
     if(adminPage||['/studio','/studio/'].includes(url.pathname)){
-      url.pathname='/';
-      req=new Request(url,req);
+      const shell=await env.ASSETS.fetch(new Request(new URL('/',url)));
+      if(!shell.ok)return shell;
+      return new Response(req.method==='HEAD'?null:workspacePage(await shell.text(),adminPage),{
+        headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY'}
+      });
     }
 
     const response=new URL(req.url).pathname.startsWith('/api/')?await api(req,env,user):await env.ASSETS.fetch(req);

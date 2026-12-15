@@ -627,3 +627,7 @@ body[data-loading='true'] #gallery {
   margin-bottom: 22px;
   color: var(--secondary);
 }
+
+@media (max-width: 560px) {
+  .mast .admin-label { display: none; }
+}

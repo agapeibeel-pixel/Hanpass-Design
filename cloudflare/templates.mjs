@@ -9,7 +9,7 @@ const createTemplates = `CREATE TABLE IF NOT EXISTS card_templates (
   revision INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );`;
-async function withTemplates(db, query) {
+export async function withTemplates(db, query) {
   try {
     return await query();
   } catch (error) {
@@ -43,6 +43,8 @@ export async function templates(req, env, user, { json, readBody, validateDocume
     }
     const doc = validateDocument(input.document, id),
       rev = input.revision;
+    if (doc.workspace !== 'admin')
+      return json({ error: '관리자 화면의 원본만 공유할 수 있습니다.' }, 403);
     if (!Number.isSafeInteger(rev) || rev < 0) return json({ error: '공유 버전이 올바르지 않습니다.' }, 400);
     if (!(await ownsAssets(env, doc, user.email)))
       return json({ error: '사용할 수 없는 원본 파일입니다.' }, 403);

@@ -1,3 +1,4 @@
+import {workspacePage} from './cloudflare/workspaces.mjs';
 import './scripts/prepare-assets.mjs';
 import {landing} from './cloudflare/landing.mjs';
 import http from 'node:http';
@@ -22,7 +23,8 @@ http.createServer(async(req,res)=>{try{
  const entry=pathname==='/design-system'?'/design-system.html':['/studio','/studio/','/admin','/admin/'].includes(pathname)?'/index.html':pathname;
  const target=path.resolve(root,'.'+entry);
  if(!target.startsWith(root+path.sep)){res.writeHead(403).end();return}
- const bytes=await readFile(target);
+ let bytes=await readFile(target);
+ if(entry==='/index.html')bytes=Buffer.from(workspacePage(bytes.toString(),pathname.startsWith('/admin')));
  const headers={'Content-Type':types[path.extname(target)]||'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Accept-Ranges':'bytes'};
  const range=req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
  if(range){

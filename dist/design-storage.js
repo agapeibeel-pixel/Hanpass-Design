@@ -5,8 +5,9 @@
  async function store(blob,key){const database=await db;await new Promise((resolve,reject)=>{const tx=database.transaction('files','readwrite');tx.objectStore('files').put(blob,key);tx.oncomplete=resolve;tx.onerror=()=>reject(Error('브라우저 저장 공간이 부족합니다. 원본 파일을 내려받아 보관해 주세요.'));tx.onabort=()=>reject(Error('파일 저장이 취소되었습니다.'))})}
  async function save(source){
   const blob=new Blob([source],{type:'application/octet-stream'}),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('');
-  if(!await window.HanpassCloud){await store(blob,hash);return 'idb:'+hash}
-  const response=await fetch('/api/design-files',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob,redirect:'error'});
+  const cloud=await window.HanpassCloud;
+  if(!cloud){await store(blob,hash);return 'idb:'+hash}
+  const response=await fetch('/api/design-files?workspace='+cloud.workspace,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob,redirect:'error'});
   if(!response.ok)throw Error(response.status===413?'서버가 처리할 수 있는 업로드 크기를 초과했습니다. 디자인을 나누어 올려 주세요.':'원본 저장에 실패했습니다. 로그인과 네트워크를 확인해 주세요.');
   return (await response.json()).url;
  }
