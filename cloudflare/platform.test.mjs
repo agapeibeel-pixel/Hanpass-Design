@@ -41,7 +41,8 @@ const documentFor=(ref,docId=id)=>({id:docId,kind:'cardnews',title:'해외송금
 test('landing and private studio retain separate access rules',async()=>{
   const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'};
   assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio"/);
-  for(const path of ['/studio','/admin','/admin/','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
+  assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio\/planner\/"/);
+  for(const path of ['/studio/planner/', '/studio/planner/planner.js', '/studio/planner/services.jpeg', '/studio','/admin','/admin/','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
   assert.equal((await worker.fetch(request('/studio'),{})).status,503);
   await assert.rejects(identity(new Request(base,{headers:{'Cf-Access-Authenticated-User-Email':admin.email}}),env),e=>e.status===401);
 });
@@ -272,6 +273,8 @@ test('only the verified owner outside the company can reach admin and manage rol
     assert.ok(!staffHtml.includes('id="'+name+'"'));
   }
   assert.ok(staffHtml.includes('id="library"'));
+  assert.ok(staffHtml.includes('href="/studio/planner/"'));
+  assert.ok(!adminHtml.includes('href="/studio/planner/"'));
   assert.doesNotMatch(staffHtml,/id="switch-view"|href="\/admin"/);
   assert.doesNotMatch(await (await visit('/studio',staff.email)).text(),/id="switch-view"|href="\/admin"|id="manage-admins"/);
   assert.ok(!adminHtml.includes('id="library"'));
@@ -478,7 +481,7 @@ test('Workers previews isolate storage and sign-in even with dashboard defaults'
   assert.equal((await worker.fetch(request('/'), env)).status, 200);
   assert.equal(await (await worker.fetch(request('/intro/hanpass.svg'), env)).text(), 'public asset');
   assert.deepEqual(await (await worker.fetch(request('/gallery.json'), env)).json(), { templates: [] });
-  for (const path of ['/studio', '/admin', '/api/session', '/api/templates', '/covers/' + id + '/1.jpg', '/card-studio.js']) {
+  for (const path of ['/studio/planner/', '/studio', '/admin', '/api/session', '/api/templates', '/covers/' + id + '/1.jpg', '/card-studio.js']) {
     assert.equal((await worker.fetch(request(path), env)).status, 403);
   }
   assert.equal((await worker.fetch(request('/api/projects/' + id, 'PUT', {}), env)).status, 403);

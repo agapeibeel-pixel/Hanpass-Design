@@ -98,6 +98,15 @@
   justify-content: space-between;
   gap: 20px;
 }
+.planner-link {
+  white-space: nowrap;
+  text-decoration: none;
+}
+@media (min-width: 721px) {
+  .planner-link {
+    margin-left: auto;
+  }
+}
 .title-line {
   gap: 10px;
 }
