@@ -142,6 +142,12 @@ export default {async fetch(req,env){
 
     if(introAssets.has(url.pathname) && ['GET','HEAD'].includes(req.method))return env.ASSETS.fetch(req);
 
+    // Branch previews serve the public shell only, even if the dashboard has default bindings.
+    if(env.HANPASS_PREVIEW==='public-only'){
+      if(req.method==='GET' && url.pathname==='/gallery.json')return json({templates:[]});
+      return json({error:'미리보기에서는 공개 홈 화면만 볼 수 있습니다.'},403);
+    }
+
     if(req.method==='GET' && (url.pathname==='/gallery.json'||url.pathname.startsWith('/covers/')))return await publicGallery(req,env,json);
 
     const adminPage=['/admin','/admin/'].includes(url.pathname);
