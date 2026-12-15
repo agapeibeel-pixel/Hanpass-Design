@@ -52,6 +52,7 @@ window.HanpassCloud=(async()=>{
   addEventListener('beforeunload',e=>{if(Object.keys(pending).length){e.preventDefault();e.returnValue=''}});
   return {
     workspace,email:session.email,role:session.role,canManageAdmins:session.canManageAdmins===true,key,
+    savedRevision(id){return pending[id]?null:revisions[id]??null},
     conflict(id){return Boolean(pending[id]?.blocked)},
     discardConflict(id){if(pending[id]?.blocked){delete pending[id];persist()}},
     async deleteDesign(doc,published){

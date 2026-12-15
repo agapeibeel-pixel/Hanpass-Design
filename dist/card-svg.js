@@ -6,7 +6,7 @@ const tags = new Set(
   ),
 );
 const attrs = new Set(
-  'id data-name data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
+  'id data-name data-link data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
     ' ',
   ),
 );
@@ -44,8 +44,9 @@ export function clean(source, allowLinked = false) {
       if (out.localName !== 'svg' || box.length !== 4 || !(box[2] > 0 && box[3] > 0) ||
           !box.every(n => Number.isFinite(n) && Math.abs(n) <= 1e8)) return;
     }
+    if (name === 'data-link' && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) return;
     if (name === 'data-part') {
-      const roles = {rect: ['base'], g: ['logo','layout','frame','line'], text: ['heading']};
+      const roles = {rect: ['base','shape'],ellipse:['shape'],path:['shape'], g: ['logo','layout','frame','line'], text: ['heading']};
       if (!roles[out.localName]?.includes(value)) return;
     }
     if (['data-position','data-variant'].includes(name) && !/^[0-5]$/.test(value)) return;

@@ -1,3 +1,4 @@
+import { reviews } from './reviews.mjs';
 import {deleteDesign} from './delete-design.mjs';
 import {workspacePage} from './workspaces.mjs';
 import {publicGallery} from './covers.mjs';
@@ -81,6 +82,7 @@ export async function api(req,env,user){
   }
   if(path==='/api/admins'&&env.DB)return admins(req,env,user,{json,readBody});
   if(!env.DB||!env.FILES) return json({error:'저장소 연결을 준비 중입니다.'},503);
+  if(path==='/api/reviews'||path.startsWith('/api/reviews/'))return reviews(req,env,user,{json,readBody});
   if(path==='/api/templates'||path.startsWith('/api/templates/'))return templates(req,env,user,{json,readBody,validateDocument,ownsAssets});
   if(path==='/api/projects'&&req.method==='GET'){
     const space=url.searchParams.get('workspace')??'staff';
