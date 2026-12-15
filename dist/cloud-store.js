@@ -38,7 +38,7 @@ window.HanpassCloud=(async()=>{
         const doc=structuredClone(item.document);
         try{
           const result=await request('/api/projects/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({document:doc,revision:item.revision})});
-          revisions[id]=result.revision;
+          revisions[id]=result.revision;listed.set(id,{document:item.document,revision:result.revision});
           if(pending[id]===item)delete pending[id];else pending[id].revision=result.revision;
           if(!pending[id])fingerprints.set(id,fingerprint(doc));persist();listener('클라우드에 저장됨',doc,result,item.document);
         }catch(e){
@@ -54,6 +54,16 @@ window.HanpassCloud=(async()=>{
     workspace,email:session.email,role:session.role,canManageAdmins:session.canManageAdmins===true,key,
     conflict(id){return Boolean(pending[id]?.blocked)},
     discardConflict(id){if(pending[id]?.blocked){delete pending[id];persist()}},
+    async deleteDesign(doc,published){
+      if(workspace!=='admin'||session.role!=='admin')throw Error('관리자 전용 작업입니다.');
+      if(pending[doc.id])throw Error('저장을 완료한 후 삭제해 주세요.');
+      const row=listed.get(doc.id);
+      if(row?.document!==doc)throw Error('디자인이 변경되었거나 삭제되었습니다. 새로고침해 주세요.');
+      await request('/api/projects/'+doc.id+'?revision='+row.revision+'&published='+published,{method:'DELETE'});
+      listed.delete(doc.id);
+      fingerprints.delete(doc.id);
+      delete revisions[doc.id];
+    },
     async load(){
       const data=await request('/api/projects?kind=cardnews&workspace='+workspace);
       for(const row of data.projects){

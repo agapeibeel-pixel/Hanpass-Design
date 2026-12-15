@@ -35,7 +35,9 @@
         <option value="ko">한국어</option>
         <option value="en">English</option>
       </select>
-      <a id="switch-view" data-action="neutralWeak" data-size="small" hidden></a>
+      <!-- admin --><a id="switch-view" href="/studio" data-action="neutralWeak" data-size="small">
+        <i data-icon="left"></i>담당자 화면
+      </a><!-- end -->
     </header>
     <main id="gallery" hidden>
       <!-- admin --><div id="admin-account" hidden>
@@ -48,12 +50,11 @@
       <div id="admin-denied" role="status" hidden>
         <div>
           <strong></strong> · <span>현재 계정에는 관리자 권한이 없습니다.</span>
-          <p>관리자 계정이 따로 있다면 로그아웃한 뒤 관리자 로그인을 눌러 주세요.</p>
+          <p>관리자 계정이 따로 있다면 로그아웃한 뒤 관리자 전용 주소에서 다시 로그인해 주세요.</p>
         </div>
         <div class="admin-actions">
           <a href="/studio" data-action="neutralOutline" data-size="small">담당자 화면</a>
           <a href="/cdn-cgi/access/logout" target="_blank" rel="noopener noreferrer" data-action="neutralOutline" data-size="small">로그아웃</a>
-          <a href="/admin" data-action="brandSolid" data-size="small">관리자 로그인</a>
         </div>
       </div>
       <div class="catalog-head">

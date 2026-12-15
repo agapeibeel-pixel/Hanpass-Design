@@ -118,6 +118,8 @@ async function persist() {
       const commit = () => {
         const all = JSON.parse(localStorage.getItem(storageKey) || '[]');
         const previous = all.find((x) => x.id === doc.id);
+        if (!previous && project.savedAt && adminPage)
+          throw Error('디자인이 변경되었거나 삭제되었습니다. 새로고침해 주세요.');
         if (previous && previous.updated !== project.savedAt) {
           doc.id = crypto.randomUUID();
           doc.title = doc.title.slice(0, 110) + ' (복사본)';
@@ -408,7 +410,7 @@ function inspector() {
           textMode && current().svg.querySelector('text[data-locked="true"]')
             ? '관리자가 문구를 잠갔습니다.'
             : textMode
-              ? '편집 가능한 문구가 없습니다. Illustrator에서 문자를 윤곽선으로 변환하지 않고 내보내 주세요.'
+              ? '편집 가능한 문구가 없습니다. Figma에서는 SVG 옵션의 ‘텍스트 윤곽선’을 끄고, Illustrator에서는 문자를 텍스트로 유지해 다시 내보내세요.'
               : '이 아트보드에는 교체할 이미지가 없습니다.',
         ),
       ),
@@ -737,8 +739,8 @@ function dialogError(e) {
   if (out) out.textContent = T(e.message) || '다시 시도해 주세요.';
   else notice(e.message);
 }
-function action(label, operation) {
-  const button = actionStyle(make('button', 'button primary', T(label)));
+function action(label, operation, variant = 'brandSolid') {
+  const button = actionStyle(make('button', 'button primary', T(label)), variant);
   button.onclick = async () => {
     if (busy) return;
     busy = true;
@@ -1202,8 +1204,11 @@ async function publishDialog() {
           body: JSON.stringify({ document: doc, publicCover, revision: previous?.revision || 0 }),
         });
       else {
-        const templates = await templateList(),
+        const templates = JSON.parse(localStorage.getItem(sharedKey) || '[]'),
           existing = templates.find((t) => t.id === doc.id);
+        const originals = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        if (!originals.some((row) => row.id === doc.id && row.updated === doc.updated))
+          throw Error('디자인이 변경되었거나 삭제되었습니다. 새로고침해 주세요.');
         if (existing?.revision !== previous?.revision)
           throw Error('공유 원본이 변경되었습니다. 창을 다시 열어 주세요.');
         localStorage.setItem(
@@ -1277,10 +1282,6 @@ function shell() {
     $('admin-email').textContent = cloud.email;
     $('manage-admins').hidden = !cloud.canManageAdmins;
   }
-  $('switch-view').hidden = !canPublish();
-  $('switch-view').href = adminPage ? '/studio' : '/admin';
-  $('switch-view').innerHTML = icon(adminPage ? 'left' : 'settings');
-  $('switch-view').append(T(adminPage ? '담당자 화면' : '관리자'));
   if (project) countryOptions();
   editorLabels();
 }
@@ -1346,6 +1347,52 @@ function showResults() {
     state.append(reset);
   }
 }
+async function deleteLocalDesign(entry, revision) {
+  const commit = () => {
+    const all = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    const shared = JSON.parse(localStorage.getItem(sharedKey) || '[]');
+    const current = all.find((doc) => doc.id === entry.id);
+    const snapshot = shared.find((doc) => doc.id === entry.id);
+    if (!current || current.updated !== entry.updated || (snapshot?.revision || 0) !== revision ||
+        (current.workspace || (snapshot ? 'admin' : 'staff')) !== 'admin')
+      throw Error('디자인이 변경되었거나 삭제되었습니다. 새로고침해 주세요.');
+    if (snapshot) localStorage.setItem(sharedKey, JSON.stringify(shared.filter((doc) => doc.id !== entry.id)));
+    localStorage.setItem(storageKey, JSON.stringify(all.filter((doc) => doc.id !== entry.id)));
+  };
+  if (navigator.locks) await navigator.locks.request(storageKey, commit);
+  else commit();
+}
+
+function confirmDelete(entry, published, card) {
+  if (busy || !manager()) return;
+  const body = modal(
+    '디자인을 삭제할까요?',
+    '<p class="delete-title"></p><p class="dialog-note"></p><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+  );
+  body.querySelector('.delete-title').textContent = entry.title;
+  body.querySelector('.dialog-note').textContent = T(
+    !published ? '초안의 모든 카드가 삭제됩니다. 삭제 후에는 되돌릴 수 없습니다.'
+      : published.isPublic || published.publicCover
+        ? '원본과 홈 표지, 직원용 템플릿이 삭제됩니다. 직원이 저장한 작업은 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.'
+        : '원본과 직원용 템플릿이 삭제됩니다. 직원이 저장한 작업은 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.',
+  );
+  const cancel = actionStyle(make('button', '', T('취소')), 'neutralWeak');
+  cancel.onclick = () => { if (!busy) $('dialog').close(); };
+  const remove = action('삭제', async () => {
+    const revision = published?.revision || 0;
+    if (cloud) await cloud.deleteDesign(entry, revision);
+    else await deleteLocalDesign(entry, revision);
+    docs = docs.filter((doc) => doc.id !== entry.id);
+    cards = cards.filter((item) => item !== card);
+    $('dialog').close();
+    showResults();
+    $('query').focus({ preventScroll: true });
+    notice('디자인을 삭제했습니다.');
+  }, 'criticalSolid');
+  body.querySelector('.dialog-actions').append(cancel, remove);
+  cancel.focus();
+}
+
 function galleryCard(entry, published) {
   const el = make('button', 'template');
   const cover = make('span', 'cover'),
@@ -1385,6 +1432,16 @@ function galleryCard(entry, published) {
     }
   };
   const card = { title: entry.title, el };
+  if (manager()) {
+    const wrapper = make('div', 'admin-template');
+    const remove = make('button', 'delete-design');
+    remove.title = T('디자인 삭제');
+    remove.setAttribute('aria-label', entry.title + ' · ' + remove.title);
+    remove.innerHTML = icon('trash');
+    remove.onclick = () => confirmDelete(entry, published, card);
+    wrapper.append(el, remove);
+    card.el = wrapper;
+  }
   card.preview = async () => {
     try {
       const item = entry.pages?.[0] || {

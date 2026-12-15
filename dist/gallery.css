@@ -157,6 +157,38 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 34px 24px;
 }
+.admin-template {
+  position: relative;
+  min-width: 0;
+}
+.admin-template .template {
+  width: 100%;
+}
+.delete-design {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--secondary);
+  border-radius: var(--control-radius);
+}
+.admin-template .template-title {
+  min-height: 36px;
+  padding-right: 42px;
+}
+.delete-design:is(:hover, :focus-visible) {
+  color: var(--critical);
+  background: var(--canvas);
+}
+.delete-title {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+}
 .template {
   display: flex;
   flex-direction: column;
