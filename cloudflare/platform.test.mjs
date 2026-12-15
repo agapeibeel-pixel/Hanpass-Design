@@ -20,8 +20,8 @@ function environment(){
   return {DB,FILES,sql,CARDNEWS_ADMIN_EMAILS:' DESIGN@hanpass.com , design2@hanpass.com '};
 }
 const request=(path,method='GET',body,origin=base)=>new Request(base+path,{method,headers:{Origin:origin,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
-async function upload(env,user,bytes){
-  const result=await api(new Request(base+'/api/design-files',{method:'POST',headers:{Origin:base,'Content-Type':'application/octet-stream'},body:bytes}),env,user);
+async function upload(env,user,bytes,space="staff"){
+  const result=await api(new Request(base+'/api/design-files?workspace='+space,{method:'POST',headers:{Origin:base,'Content-Type':'application/octet-stream'},body:bytes}),env,user);
   assert.equal(result.status,201);return (await result.json()).url;
 }
 const documentFor=(ref,docId=id)=>({id:docId,kind:'cardnews',title:'해외송금 가이드',pages:[{name:'표지',svgRef:ref}]});
@@ -51,8 +51,8 @@ test('private drafts validate every reference and retain optimistic revisions',a
   assert.equal((await api(request('/api/projects/'+id,'PUT',{document:doc,revision:2},'https://other.example'),env,admin)).status,403);
 });
 test('published snapshots cross account boundaries while working files and employee copies stay private',async()=>{
-  const env=environment(),first=await upload(env,admin,'original'),second=await upload(env,admin,'page two');
-  const doc=documentFor(first);doc.pages.push({name:'가입',svgRef:second});
+  const env=environment(),first=await upload(env,admin,'original','admin'),second=await upload(env,admin,'page two','admin');
+  const doc={...documentFor(first),workspace:'admin'};doc.pages.push({name:'가입',svgRef:second});
   const publish=(document,revision,who=admin)=>api(request('/api/templates/'+id,'PUT',{document,revision}),env,who);
   assert.equal((await publish(doc,0)).status,200);
   assert.equal((await publish(doc,0)).status,409);
@@ -68,8 +68,8 @@ test('published snapshots cross account boundaries while working files and emplo
   assert.equal((await api(request('/api/projects/'+copyId,'PUT',{document:own,revision:0}),env,staff)).status,200);
   assert.equal((await api(request(staffRef),env,other)).status,404);
   assert.equal(await (await api(request(path),env,other)).text(),'original');
-  assert.equal((await publish(documentFor(staffRef),1)).status,403);
-  assert.equal((await publish(documentFor(second),1)).status,200);
+  assert.equal((await publish({...documentFor(staffRef),workspace:'admin'},1)).status,403);
+  assert.equal((await publish({...documentFor(second),workspace:'admin'},1)).status,200);
   assert.equal((await api(request(path),env,staff)).status,409);
   assert.equal(await (await api(request(staffRef),env,staff)).text(),'edited translation');
 });
@@ -113,8 +113,8 @@ test('Workers Builds can start on a projects-only database before migration 0002
     if(firstAccess==='list'){
       assert.deepEqual(await (await api(request('/api/templates'),env,staff)).json(),{templates:[]});
     }
-    const ref=await upload(env,admin,'artwork');
-    const publish=await api(request('/api/templates/'+id,'PUT',{document:documentFor(ref),revision:0}),env,admin);
+    const ref=await upload(env,admin,'artwork','admin');
+    const publish=await api(request('/api/templates/'+id,'PUT',{document:{...documentFor(ref),workspace:'admin'},revision:0}),env,admin);
     assert.equal(publish.status,200);
     assert.equal(schema(),expected);
     env.sql.exec(readFileSync(new URL('./migrations/0002_card_templates.sql',import.meta.url),'utf8'));
@@ -162,8 +162,8 @@ test('public gallery lists only administrator-approved flattened covers and revo
   Object.assign(env, {ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'aud', ALLOWED_EMAIL_DOMAIN: 'hanpass.com'});
   const visit = path => worker.fetch(request(path),env);
   const list = async () => (await (await visit('/gallery.json')).json()).templates;
-  const source = await upload(env,admin,'private SVG');
-  const document = documentFor(source);
+  const source = await upload(env,admin,'private SVG','admin');
+  const document = {...documentFor(source),workspace:'admin'};
   // The API validates JPEG boundary markers before storing the opaque bytes.
   const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 2, 0xff, 0xd9]);
   const cover = {width:1080,height:1350,cover:'data:image/jpeg;base64,'+bytes.toString('base64')};
@@ -220,7 +220,7 @@ test('only the verified owner outside the company can reach admin and manage rol
     ...ownerEnvironment(),
     ACCESS_TEAM_DOMAIN: 'test-admin.cloudflareaccess.com',
     ACCESS_AUD: 'studio',
-    ASSETS: { fetch: async () => new Response('studio') },
+    ASSETS: { fetch: async () => new Response(readFileSync(new URL('../dist/index.html', import.meta.url))) },
   };
   const issuer = 'https://' + env.ACCESS_TEAM_DOMAIN;
   const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -252,6 +252,14 @@ test('only the verified owner outside the company can reach admin and manage rol
   assert.equal((await visit('/studio?open=admin', owner.email)).headers.get('Location'), base + '/admin');
   assert.equal((await visit('/admin', staff.email)).headers.get('Location'), base + '/studio?open=admin');
   assert.equal((await visit('/admin', owner.email)).status, 200);
+  const adminHtml=await (await visit('/admin',owner.email)).text();
+  const staffHtml=await (await visit('/studio',owner.email)).text();
+  for(const name of ['import','publish','manage-admins','source-files','add','link-images']){
+    assert.ok(adminHtml.includes('id="'+name+'"'));
+    assert.ok(!staffHtml.includes('id="'+name+'"'));
+  }
+  assert.ok(staffHtml.includes('id="library"'));
+  assert.ok(!adminHtml.includes('id="library"'));
   assert.equal((await visit('/api/admins', owner.email.toUpperCase())).status, 200);
   assert.equal((await visit('/api/admins', admin.email)).status, 403);
   const companyOwner = 'lead@hanpass.com';
@@ -311,7 +319,7 @@ test('company admin grants survive migration and revocation takes effect on the 
   assert.equal((await session(staff)).role, 'admin');
   assert.equal((await session(staff)).canManageAdmins, false);
   assert.equal((await manage(staff, 'POST', other.email)).status, 403);
-  const doc = { ...documentFor(await upload(env, staff, 'page')), workspace: 'admin' };
+  const doc = { ...documentFor(await upload(env, staff, 'page', 'admin')), workspace: 'admin' };
   const write = (route, revision) =>
     api(request('/api/' + route + '/' + id, 'PUT', { document: doc, revision }), env, staff);
   for (const route of ['projects', 'templates']) assert.equal((await write(route, 0)).status, 200);
@@ -319,4 +327,45 @@ test('company admin grants survive migration and revocation takes effect on the 
   assert.equal((await manage(owner, 'DELETE', staff.email)).status, 404);
   assert.equal((await session(staff)).role, 'staff');
   for (const route of ['projects', 'templates']) assert.equal((await write(route, 1)).status, 403);
+});
+
+test('admin and staff drafts, uploads and revisions are scoped even for the same account',async()=>{
+  const env=environment();
+  const list=(space,who=admin)=>api(request('/api/projects?workspace='+space),env,who);
+  const put=(document,revision=0)=>api(request('/api/projects/'+document.id,'PUT',{document,revision}),env,admin);
+  const source=await upload(env,admin,'source','admin');
+  const original={...documentFor(source),workspace:'admin'};
+  const copy=documentFor(await upload(env,admin,'translation'),crypto.randomUUID());
+  assert.equal((await put(original)).status,200);
+  assert.equal((await put(copy)).status,200);
+  assert.equal((await api(request('/api/templates/'+copy.id,'PUT',{document:copy,revision:0}),env,admin)).status,403);
+  assert.equal((await put({...copy,id:original.id},1)).status,409);
+  assert.equal((await put({...original,workspace:'staff',id:crypto.randomUUID()})).status,403);
+  assert.equal((await put({...copy,workspace:'admin',id:crypto.randomUUID()})).status,403);
+  assert.equal((await list('admin',staff)).status,403);
+  assert.equal((await list('other')).status,400);
+  for(const [space,doc] of [['staff',copy],['admin',original]]){
+    const body=await (await list(space)).json();
+    assert.deepEqual(body.projects.map(p=>p.document.id),[doc.id]);
+  }
+  env.CARDNEWS_ADMIN_EMAILS='';
+  assert.equal((await list('admin')).status,403);
+  assert.equal((await api(request(source),env,admin)).status,403);
+  assert.equal((await put(original,1)).status,403);
+  assert.equal((await put(copy,1)).status,200);
+});
+
+test('pre-workspace published originals stay in admin on upgrade',async()=>{
+  const env=environment();
+  const asset=crypto.randomUUID(),ref='/api/assets/'+asset;
+  const json=JSON.stringify(documentFor(ref));
+  env.sql.prepare('INSERT INTO assets VALUES(?,?,?,?,?,?)').run(asset,admin.email,'old/'+asset,'application/octet-stream',100,0);
+  for(const name of ['projects','card_templates'])
+    env.sql.prepare('INSERT INTO '+name+' (owner,id,document,revision,updated_at) VALUES(?,?,?,?,?)').run(admin.email,id,json,1,0);
+  for(const [space,count] of [['staff',0],['admin',1]]){
+    const body=await (await api(request('/api/projects?workspace='+space),env,admin)).json();
+    assert.equal(body.projects.length,count);
+  }
+  env.CARDNEWS_ADMIN_EMAILS='';
+  assert.equal((await api(request(ref),env,admin)).status,403);
 });

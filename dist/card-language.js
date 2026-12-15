@@ -1,6 +1,16 @@
 // Translate application chrome only. Artboard content and user-provided names
 // never pass through this dictionary.
 const english = {
+  '연결 이미지 추가': 'Add linked images',
+  '이미지 선택': 'Choose images',
+  '초안 열기': 'Open draft',
+  '연결된 PNG, JPG, WebP도 함께 선택하세요.': 'Include linked PNG, JPG or WebP files.',
+  'SVG에 사진 대신 파일 이름만 들어 있습니다. 같은 폴더에서 아래 이미지를 선택하거나 Illustrator에서 이미지를 포함해 다시 내보내세요.':
+    'The SVG references separate files. Select the images listed below or export again with images embedded in Illustrator.',
+  '이미지를 모두 연결할 때까지 초안 편집만 가능합니다.': 'You can edit a draft until all images are linked.',
+  '목록에 있는 파일과 이름이 일치하지 않습니다.': 'Choose images with the exact names listed.',
+  '같은 이름의 이미지가 여러 개입니다.': 'Multiple images have the same name.',
+  'SVG 또는 PDF 호환 AI 파일을 선택해 주세요.': 'Select an SVG or a PDF-compatible AI file.',
   '홈에 제목과 표지 공개': 'Display the title and cover on the home page',
   '선택하면 로그인 전에도 제목과 첫 장을 볼 수 있습니다. 선택을 해제하고 다시 공유하면 홈에서 사라집니다.': 'Anyone can see the title and first page. Uncheck and republish to remove the preview.',
   '미리보기 표지가 올바르지 않습니다.': 'Invalid cover preview.',
@@ -155,8 +165,8 @@ const english = {
   '현재 아트보드 이름': 'Artboard name',
   '아트보드 순서': 'Artboard position',
   적용: 'Apply',
-  'SVG 파일 여러 개 또는 PDF 호환 Illustrator 파일을 선택하세요. 파일명의 숫자 순서대로 추가합니다.':
-    'Select SVGs or PDF-compatible Illustrator files. Files are sorted by name and number.',
+  'SVG, SVGZ 또는 PDF 호환 Illustrator 파일을 선택하세요. 파일명의 숫자 순서대로 추가합니다.':
+    'Select SVG, SVGZ or PDF-compatible Illustrator files. Files are sorted by name and number.',
   '예: 첫 해외송금 가이드': 'e.g. First transfer guide',
   '파일 선택 또는 여기에 놓기': 'Choose files or drop them here',
   가져오기: 'Import',

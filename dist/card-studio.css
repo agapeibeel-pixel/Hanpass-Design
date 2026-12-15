@@ -687,3 +687,15 @@ body:has(#workspace:not([hidden])) .mast {
 #scope {
   margin-top: 12px;
 }
+
+#linked-list {
+  max-height: 24vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px 16px 12px 32px;
+  background: var(--surface);
+  font-size: var(--seed-font-size-t3);
+  line-height: 1.8;
+}
+#file-list { overflow-wrap: anywhere; }
+#drop small { display: block; }

@@ -1,3 +1,4 @@
+import { prepareSvg, linkedName } from './svg-source.js';
 const NS = 'http://www.w3.org/2000/svg';
 const tags = new Set(
   'svg g defs rect circle ellipse line polyline polygon path text tspan image linearGradient radialGradient stop clipPath mask use symbol pattern title desc'.split(
@@ -10,17 +11,17 @@ const attrs = new Set(
   ),
 );
 const paints = new Set('fill stroke clip-path mask'.split(' '));
-export function clean(source) {
-  if (typeof source !== 'string') throw Error('올바른 SVG 파일을 선택해 주세요.');
-  source = source.replace(
-    /<!DOCTYPE\s+svg\s+PUBLIC\s+"-\/\/W3C\/\/DTD SVG 1\.[01]\/\/EN"\s+"https?:\/\/www\.w3\.org\/[^"]+">/i,
-    '',
-  );
-  if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw Error('외부 문서 선언이 포함된 SVG는 지원하지 않습니다.');
-  const doc = new DOMParser().parseFromString(source, 'image/svg+xml'),
+export function clean(source, allowLinked = false) {
+  const doc = new DOMParser().parseFromString(prepareSvg(source), 'image/svg+xml'),
     root = doc.documentElement;
-  if (doc.querySelector('parsererror') || root.localName !== 'svg' || root.namespaceURI !== NS)
-    throw Error('올바른 SVG 파일을 선택해 주세요.');
+  const error = doc.querySelector('parsererror');
+  if (error) {
+    const position = error.textContent.match(/line\s+(\d+)[^\d]+column\s+(\d+)/i);
+    const where = position ? ' (' + position[1] + '행 ' + position[2] + '열)' : '';
+    throw Error('SVG의 XML 문법을 읽을 수 없습니다' + where + '. Illustrator에서 SVG로 다시 내보내 주세요.');
+  }
+  if (root.localName !== 'svg' || root.namespaceURI !== NS)
+    throw Error('SVG 문서와 네임스페이스를 확인해 주세요. Illustrator에서 SVG로 다시 내보내 주세요.');
   if (root.querySelectorAll('*').length > 20000)
     throw Error('요소가 너무 많습니다. 20,000개 이하로 나누어 내보내 주세요.');
   // Illustrator often stores presentation attributes in simple CSS classes.
@@ -72,8 +73,20 @@ export function clean(source) {
         out.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', attr.value);
         continue;
       }
+      if (attr.name === 'data-missing-image' && node.localName === 'image') {
+        if (linkedName(encodeURIComponent(attr.value)) === attr.value)
+          out.setAttribute('data-missing-image', attr.value);
+        continue;
+      }
       if (attr.name === 'href' || attr.name === 'xlink:href') {
         const v = attr.value;
+        if (allowLinked && node.localName === 'image' && !/^(?:data:|#)/i.test(v)) {
+          const name = linkedName(v);
+          if (name) {
+            out.setAttribute('data-missing-image', name);
+            continue;
+          }
+        }
         if (
           !/^#[^\s#()'"<>]+$/.test(v) &&
           !(node.localName === 'image' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(v))
