@@ -178,6 +178,7 @@ export const landing = `<!doctype html>
       <li><b data-en="Export your cards">내보내기</b><p data-en="Changes save automatically. Export one or all cards as PNG or SVG.">수정한 내용은 자동 저장돼요. 내보내기에서 현재 카드나 전체 카드를 PNG 또는 SVG로 받으세요.</p></li>
     </ol>
     <a href="/studio" data-action="brandSolid" data-size="large" class="start"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>
+    <p data-en="Company admins can sign in with Hanpass Google to upload designs.">회사 관리자는 Hanpass Google로 로그인해 디자인을 등록할 수 있어요.</p>
     <a href="/admin" data-action="neutralOutline" data-size="large" data-en="Admin sign-in">관리자 로그인</a>
   </dialog>
 </body>

@@ -15,6 +15,7 @@
   ],
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
   "vars": {
+    "CARDNEWS_COMPANY_OWNER_SHA256": "4753a63c28e8de3349ba424159a4c717b5b2eabb8f846a564295b88eb18f864b",
     "CARDNEWS_OWNER_SHA256": "8eb07316b07314e058934770d1de2c0b6d586ea12fb0b18aadba0dc7621249e1",
     "ALLOWED_EMAIL_DOMAIN": "hanpass.com",
     "ACCESS_TEAM_DOMAIN": "winter-cake-7bb8.cloudflareaccess.com",

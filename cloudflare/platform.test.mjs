@@ -254,6 +254,24 @@ test('only the verified owner outside the company can reach admin and manage rol
   assert.equal((await visit('/admin', owner.email)).status, 200);
   assert.equal((await visit('/api/admins', owner.email.toUpperCase())).status, 200);
   assert.equal((await visit('/api/admins', admin.email)).status, 403);
+  const companyOwner = 'lead@hanpass.com';
+  env.CARDNEWS_COMPANY_OWNER_SHA256 = createHash('sha256').update(companyOwner).digest('hex');
+  for (const email of [owner.email, companyOwner.toUpperCase()]) {
+    assert.equal((await visit('/admin', email)).status, 200);
+    assert.equal((await visit('/api/session', email)).status, 200);
+    assert.equal((await (await visit('/api/session', email)).json()).canManageAdmins, true);
+    assert.equal((await visit('/api/admins', email)).status, 200);
+    const actor = { email: email.toLowerCase() };
+    for (const target of [companyOwner, owner.email]) {
+      assert.equal((await api(request('/api/admins', 'DELETE', {email:target}), env, actor)).status, 409);
+    }
+  }
+  const grant = request('/api/admins', 'POST', {email:staff.email});
+  assert.equal((await api(grant, env, {email:companyOwner})).status, 201);
+  assert.equal((await visit('/api/admins', staff.email)).status, 403);
+  assert.equal((await visit('/api/admins', 'lead+alias@hanpass.com')).status, 403);
+  env.CARDNEWS_COMPANY_OWNER_SHA256 = createHash('sha256').update('other@example.org').digest('hex');
+  assert.equal((await visit('/admin', 'other@example.org')).status, 403);
   assert.equal((await worker.fetch(request('/api/admins'), env)).status, 401);
   assert.match(await (await worker.fetch(request('/'), env)).text(), /href="\/admin"/);
 });
