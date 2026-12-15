@@ -369,3 +369,35 @@ test('pre-workspace published originals stay in admin on upgrade',async()=>{
   env.CARDNEWS_ADMIN_EMAILS='';
   assert.equal((await api(request(ref),env,admin)).status,403);
 });
+
+test('legacy cover refresh requires the publishing admin and preserves the approved revision and artwork', async () => {
+  const env=environment();
+  const original={...documentFor(await upload(env,admin,'approved','admin')),workspace:'admin'};
+  const cover={width:1080,height:1080,cover:'data:image/jpeg;base64,'+Buffer.from([255,216,255,0,255,217]).toString('base64')};
+  const put=(revision,publicCover)=>api(request('/api/templates/'+id,'PUT',{document:original,revision,publicCover}),env,admin);
+  const refresh=(user=admin,rev=1,payload=cover)=>api(request('/api/templates/'+id+'/cover?revision='+rev,'PUT',payload),env,user);
+  const needsRefresh=async user=>(await (await api(request('/api/templates'),env,user)).json()).templates[0].refreshCover;
+  assert.equal((await put(0,cover)).status,200);
+  assert.equal(await needsRefresh(admin),0);
+  env.sql.exec("UPDATE card_templates SET document=json_remove(document,'$.publicCover.renderer')");
+  assert.equal(await needsRefresh(admin),1);
+  assert.equal(await needsRefresh(staff),0);
+  assert.equal((await refresh(staff)).status,403);
+  assert.equal((await refresh({email:'design2@hanpass.com'})).status,409);
+  assert.equal((await refresh(admin,2)).status,409);
+  assert.equal((await refresh(admin,1,{...cover,height:100})).status,400);
+  const before=env.sql.prepare('SELECT * FROM card_templates').get();
+  const next={...cover,cover:'data:image/jpeg;base64,'+Buffer.from([255,216,255,1,255,217]).toString('base64')};
+  assert.equal((await refresh(admin,1,next)).status,200);
+  const after=env.sql.prepare('SELECT * FROM card_templates').get();
+  assert.equal(after.revision,before.revision);
+  assert.equal(after.updated_at,before.updated_at);
+  assert.deepEqual(JSON.parse(after.document).pages,JSON.parse(before.document).pages);
+  assert.equal(await needsRefresh(admin),0);
+  assert.equal((await refresh()).status,409);
+  const publicCover=await worker.fetch(request('/covers/'+id+'/1.jpg'),env);
+  assert.equal(Buffer.from(await publicCover.arrayBuffer()).toString('base64'),next.cover.split(',')[1]);
+  assert.equal((await put(1,null)).status,200);
+  assert.equal((await refresh(admin,2)).status,409);
+  assert.equal((await worker.fetch(request('/covers/'+id+'/1.jpg'),env)).status,404);
+});

@@ -174,7 +174,7 @@ export const landing = `<!doctype html>
     <h2 id="guide-title" data-en="Making a card series">카드뉴스 만들기</h2>
     <ol>
       <li><b data-en="Choose your template">템플릿 선택</b><p data-en="Preview a template and click Edit template. Sign in with your Hanpass account to open a copy.">관심 있는 표지를 누르고 편집하기를 선택하세요. 한패스 계정으로 로그인하면 해당 템플릿의 복사본이 열려요.</p></li>
-      <li><b data-en="Edit text and photos">문구와 사진 편집</b><p data-en="Double-click text or tap Edit text. Select a photo to replace it. Locked elements stay in place.">문구를 더블클릭하거나 문구 편집을 누르세요. 사진을 누르면 교체할 수 있어요. 잠긴 요소는 유지돼요.</p></li>
+      <li><b data-en="Edit text and photos">문구와 사진 편집</b><p data-en="Edit each line in place. Longer translations scale down to fit the original width. Select a photo to replace it.">원본의 각 줄에 맞춰 번역해 보세요. 긴 문구는 폭에 맞게 줄어듭니다. 사진은 선택해서 교체할 수 있어요.</p></li>
       <li><b data-en="Export your cards">내보내기</b><p data-en="Changes save automatically. Export one or all cards as PNG or SVG.">수정한 내용은 자동 저장돼요. 내보내기에서 현재 카드나 전체 카드를 PNG 또는 SVG로 받으세요.</p></li>
     </ol>
     <a href="/studio" data-action="brandSolid" data-size="large" class="start"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>

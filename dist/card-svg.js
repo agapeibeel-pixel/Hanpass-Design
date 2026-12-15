@@ -6,7 +6,7 @@ const tags = new Set(
   ),
 );
 const attrs = new Set(
-  'id data-name data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch word-spacing stroke-miterlimit'.split(
+  'id data-name data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
     ' ',
   ),
 );
@@ -39,6 +39,9 @@ export function clean(source, allowLinked = false) {
     if (name === 'filter' && value !== 'none')
       throw Error('SVG 필터 효과는 이미지로 변환한 뒤 다시 내보내 주세요.');
     if (!attrs.has(name)) return;
+    if (name === 'data-line-width' || name === 'data-line-size') {
+      if (!['text', 'tspan'].includes(out.localName) || !(Number(value) > 0 && Number(value) <= 100000)) return;
+    }
     if (name === 'data-locked' && (!['text', 'image'].includes(out.localName) || value !== 'true')) return;
     if (name === 'data-break' && (out.localName !== 'tspan' || value !== 'true')) return;
     if (/[\\<>]/.test(value) || /javascript:|data:|https?:|expression\s*\(/i.test(value))

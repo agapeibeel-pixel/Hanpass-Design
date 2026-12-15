@@ -31,7 +31,7 @@ export function decodeCover(input) {
 export async function saveCover(env, doc, cover) {
   const token = crypto.randomUUID();
   await env.FILES.put(key(token), cover.bytes, { httpMetadata: { contentType: 'image/jpeg' } });
-  doc.publicCover = { token, width: cover.width, height: cover.height };
+  doc.publicCover = { token, width: cover.width, height: cover.height, renderer: 2 };
 }
 
 export async function removeCover(env, token) {
