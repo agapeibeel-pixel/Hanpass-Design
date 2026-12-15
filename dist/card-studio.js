@@ -1,5 +1,6 @@
 import { translateRun, clearLayout } from './card-layout.js';
 import { paintText } from './card-raster.js';
+import { outputSize } from './export-size.js';
 import { readSvgFile } from './svg-source.js';
 import { applyTheme, actionStyle, badgeStyle } from '/vendor/seed/hanpass.js';
 import { canvasControls, isLocked } from './canvas-controls.js';
@@ -980,18 +981,15 @@ $('rename').onclick = () => {
   );
 };
 let exportFont;
-async function raster(page, cover = false) {
+async function raster(page, { cover = false, scale = 1 } = {}) {
   const { width, height } = page;
-  if (!cover && width * height > 24000000)
-    throw Error('PNG는 2,400만 픽셀 이하까지 지원합니다. SVG로 내보내 주세요.');
+  const { w, h, supported } = outputSize(page, cover ? Math.min(1, 900 / Math.max(width, height)) : scale);
+  if (!cover && !supported)
+    throw Error('PNG 크기 제한을 초과했습니다. 낮은 배율이나 SVG를 선택해 주세요.');
   const svg = page.svg.cloneNode(true);
-  const scale = cover ? Math.min(1, 900 / Math.max(width, height)) : 1;
-  const w = Math.ceil(width * scale),
-    h = Math.ceil(height * scale);
-  if (cover) {
-    svg.setAttribute('width', w);
-    svg.setAttribute('height', h);
-  }
+  // Render vectors and type at the requested pixel density before decoding the image.
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
   await paintText(svg);
   if ([...svg.querySelectorAll('text')].some(el => !el.closest('[display="none"]')) && serialize(svg).includes('Pretendard')) {
     if (!exportFont) {
@@ -1005,14 +1003,16 @@ async function raster(page, cover = false) {
     svg.prepend(style);
   }
   const url = URL.createObjectURL(new Blob([serialize(svg)], { type: 'image/svg+xml' }));
+  const canvas = document.createElement('canvas');
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const context = canvas.getContext('2d');
+    if (!context) throw Error('PNG 변환에 실패했습니다.');
+    context.imageSmoothingQuality = 'high';
     if (cover) {
       context.fillStyle = 'white';
       context.fillRect(0, 0, w, h);
@@ -1028,6 +1028,7 @@ async function raster(page, cover = false) {
     if (!blob) throw Error('PNG 변환에 실패했습니다.');
     return blob;
   } finally {
+    canvas.width = canvas.height = 1;
     URL.revokeObjectURL(url);
   }
 }
@@ -1038,25 +1039,61 @@ $('export').onclick = () => {
   if (missingImages(project.pages).length) return;
   const body = modal(
     '카드뉴스 내보내기',
-    '<label class="dialog-field">파일 형식<select id="format"><option value="png">PNG 이미지</option><option value="svg">편집 가능한 SVG</option></select></label><label class="dialog-field">아트보드 범위<select id="range"><option value="all">전체 아트보드</option><option value="current">현재 아트보드</option></select></label><p class="dialog-note">여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.</p><p class="error" role="alert"></p><div class="dialog-actions"></div>',
+    `<label class="dialog-field">파일 형식<select id="format"><option value="png">PNG 이미지</option><option value="svg">편집 가능한 SVG</option></select></label>
+    <label class="dialog-field">아트보드 범위<select id="range"><option value="all">전체 아트보드</option><option value="current">현재 아트보드</option></select></label>
+    <label class="dialog-field" id="size-field">PNG 해상도<select id="export-scale"></select></label>
+    <p class="help-text" id="size-info" role="status"></p>
+    <p class="dialog-note" id="zip-note">여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.</p>
+    <p class="error" role="alert"></p><div class="dialog-actions"></div>`,
   );
-  body.querySelector('.dialog-actions').append(
-    action('다운로드', async () => {
-      const format = $('format').value,
-        pages = $('range').value === 'all' ? project.pages : [current()];
-      const files = [];
-      for (const page of pages) {
-        const blob =
-          format === 'png' ? await raster(page) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
-        const name = pad(project.pages.indexOf(page) + 1) + '-' + filename(page.name) + '.' + format;
-        if (pages.length === 1) window.HanpassExport.download(blob, name);
-        else files.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
-      }
-      if (files.length)
-        window.HanpassExport.download(window.HanpassExport.zip(files), filename(project.title) + '.zip');
-      $('dialog').close();
-    }),
-  );
+  const selection = () => $('range').value === 'all' ? project.pages : [current()];
+  const scales = $('export-scale');
+  const download = action('다운로드', async () => {
+    const format = $('format').value, pages = selection(), scale = Number(scales.value);
+    const files = [];
+    for (const page of pages) {
+      const blob =
+        format === 'png' ? await raster(page, { scale }) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
+      const name = pad(project.pages.indexOf(page) + 1) + '-' + filename(page.name) + '.' + format;
+      if (pages.length === 1) window.HanpassExport.download(blob, name);
+      else files.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    if (files.length)
+      window.HanpassExport.download(window.HanpassExport.zip(files), filename(project.title) + '.zip');
+    $('dialog').close();
+  });
+  body.querySelector('.dialog-actions').append(download);
+  function updateSizes() {
+    const png = $('format').value === 'png';
+    const pages = selection();
+    $('zip-note').hidden = pages.length === 1;
+    $('size-field').hidden = !png;
+    body.querySelector('.error').textContent = '';
+    download.disabled = false;
+    if (!png) {
+      $('size-info').textContent = T('원본 크기와 벡터, 포함된 이미지를 유지합니다.');
+      return;
+    }
+    const previous = scales.value;
+    scales.replaceChildren();
+    for (const scale of [1, 2]) {
+      const sizes = pages.map(page => outputSize(page, scale));
+      const dimensions = new Set(sizes.map(({w,h}) => w + ' × ' + h + ' px'));
+      const label = T(scale === 1 ? '원본 크기 (1×)' : '고해상도 (2×)');
+      const size = dimensions.size === 1 ? [...dimensions][0] : T('카드별 크기 적용');
+      const option = new Option(label + ' · ' + size, scale);
+      option.disabled = sizes.some(size => !size.supported);
+      scales.add(option);
+    }
+    const available = [...scales.options].filter(option => !option.disabled);
+    download.disabled = !available.length;
+    scales.value = available.find(option => option.value === previous)?.value || '1';
+    $('size-info').textContent = T(available.length === 2
+      ? '화면 확대 비율과 관계없이 무손실 PNG로 저장합니다.'
+      : 'PNG는 한 변 8,192px, 총 2,400만 픽셀까지 지원합니다. 더 큰 원본은 SVG로 저장하세요.');
+  }
+  $('format').onchange = $('range').onchange = updateSizes;
+  updateSizes();
 };
 const sharedKey = 'hanpass-cardnews-templates-v1';
 async function request(path, options) {
@@ -1151,7 +1188,7 @@ async function refreshCovers(shared) {
     try {
       const path = '/api/templates/' + entry.id;
       const source = await readSource({ source: path + '/pages/0?revision=' + entry.revision });
-      const cover = await raster(pageFrom(source, entry.title), true);
+      const cover = await raster(pageFrom(source, entry.title), { cover: true });
       await request(path + '/cover?revision=' + entry.revision, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -1196,7 +1233,7 @@ async function publishDialog() {
       await persist();
       const doc = docs.find((d) => d.id === project.id);
       if (!doc) throw Error('원본을 저장한 후 다시 시도해 주세요.');
-      const publicCover = choice.checked ? await raster(project.pages[0], true) : null;
+      const publicCover = choice.checked ? await raster(project.pages[0], { cover: true }) : null;
       if (cloud)
         await request('/api/templates/' + doc.id, {
           method: 'PUT',
