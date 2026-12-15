@@ -19,10 +19,13 @@ function configuredAdmins(env) {
 }
 
 export async function isOwner(env, email) {
-  if (!env.CARDNEWS_OWNER_SHA256 || !email) return false;
+  if (!email) return false;
+  // Only the original owner can be outside the company domain.
+  const company = env.ALLOWED_EMAIL_DOMAIN && email.endsWith('@' + env.ALLOWED_EMAIL_DOMAIN);
+  if (!env.CARDNEWS_OWNER_SHA256 && !(company && env.CARDNEWS_COMPANY_OWNER_SHA256)) return false;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
   const hex = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
-  return hex === env.CARDNEWS_OWNER_SHA256;
+  return hex === env.CARDNEWS_OWNER_SHA256 || Boolean(company && hex === env.CARDNEWS_COMPANY_OWNER_SHA256);
 }
 
 // A Workers Build may precede D1 migrations. Retry only a missing table.
@@ -61,14 +64,13 @@ export async function admins(req, env, user, { json, readBody }) {
     const { results } = await withAdmins(env.DB, () =>
       env.DB.prepare('SELECT email FROM card_admins ORDER BY created_at DESC, email').all(),
     );
+    const emails = new Set([user.email, ...fixed, ...results.map((row) => row.email)]);
+    const members = await Promise.all(Array.from(emails, async (email) => ({
+      email,
+      role: (await isOwner(env, email)) ? 'owner' : fixed.has(email) ? 'configured' : 'admin',
+    })));
     return json({
-      admins: [
-        { email: user.email, role: 'owner' },
-        ...Array.from(fixed, (email) => ({ email, role: 'configured' })),
-        ...results
-          .filter((row) => row.email !== user.email && !fixed.has(row.email))
-          .map((row) => ({ email: row.email, role: 'admin' })),
-      ],
+      admins: members,
       domain: env.ALLOWED_EMAIL_DOMAIN,
     });
   }
@@ -82,7 +84,7 @@ export async function admins(req, env, user, { json, readBody }) {
   } catch {
     return json({ error: '올바른 JSON이 아닙니다.' }, 400);
   }
-  if (email === user.email || fixed.has(email)) return json({ error: '고정된 관리자 계정입니다.' }, 409);
+  if ((await isOwner(env, email)) || fixed.has(email)) return json({ error: '고정된 관리자 계정입니다.' }, 409);
   if (!email || !email.endsWith('@' + env.ALLOWED_EMAIL_DOMAIN))
     return json({ error: '회사 이메일 주소를 확인해 주세요.' }, 400);
   if (req.method === 'POST') {
