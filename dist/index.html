@@ -100,6 +100,16 @@
     <main id="workspace" hidden>
       <header class="page-heading">
         <button id="back"><i data-icon="left"></i><span id="back-label"></span></button>
+        <div class="history-tools">
+          <button id="undo" data-action="ghost" data-size="small" disabled
+            aria-keyshortcuts="Control+z Meta+z" title="되돌리기 (Ctrl/⌘ + Z)">
+            <i data-icon="undo"></i><span>되돌리기</span>
+          </button>
+          <button id="redo" data-action="ghost" data-size="small" disabled
+            aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y" title="다시 실행 (Ctrl/⌘ + Shift + Z)">
+            <i data-icon="redo"></i><span>다시 실행</span>
+          </button>
+        </div>
         <div class="actions">
           <!-- admin --><button id="link-images" data-action="brandSolid" class="button" hidden></button>
           <button id="publish" data-action="neutralOutline" class="button" hidden>
@@ -153,29 +163,6 @@
             </div>
           </div>
           <div class="canvas-tools">
-            <div class="tool-group">
-              <button
-                id="undo"
-                data-action="ghost"
-                data-layout="iconOnly"
-                data-size="small"
-                class="icon-btn"
-                title="실행 취소"
-                aria-label="실행 취소"
-              >
-                <i data-icon="undo"></i></button
-              ><button
-                id="redo"
-                data-action="ghost"
-                data-layout="iconOnly"
-                data-size="small"
-                class="icon-btn"
-                title="다시 실행"
-                aria-label="다시 실행"
-              >
-                <i data-icon="redo"></i>
-              </button>
-            </div>
             <div class="tool-group">
               <button
                 id="prev"

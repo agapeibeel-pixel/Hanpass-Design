@@ -25,6 +25,7 @@ export function canvasControls({
   shadow,
   manager,
   selectField,
+  historyButtons,
   snapshot,
   updatePage,
   lock,
@@ -95,6 +96,7 @@ export function canvasControls({
     input.remove();
     frame.classList.remove('editing');
     if (commit && original !== input.value) apply(input.value);
+    historyButtons();
     position();
   }
 
@@ -155,6 +157,7 @@ export function canvasControls({
     frame.classList.add('editing');
     stage.append(input);
     input.oninput = () => {
+      historyButtons(input.value !== value);
       input.style.height = 'auto';
       input.style.height = Math.min(bounds.height, input.scrollHeight + 4) + 'px';
       input.style.top =
