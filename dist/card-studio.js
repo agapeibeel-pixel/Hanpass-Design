@@ -951,6 +951,79 @@ async function request(path, options) {
   if (!res.ok) throw Error(body.error || '요청을 처리하지 못했습니다.');
   return body;
 }
+$('manage-admins').onclick = () => {
+  if (!manager() || !cloud?.canManageAdmins) return;
+  const body = modal(
+    '관리자 관리',
+    `<p class="dialog-note">관리자는 디자인을 등록하고 템플릿을 공유할 수 있습니다. 관리자 추가와 해제는 최고 관리자만 할 수 있습니다.</p>
+    <form id="admin-form">
+      <label for="member-email">회사 이메일</label>
+      <div class="admin-entry">
+        <input class="hp-input" type="email" id="member-email" required maxlength="254" autocomplete="off" disabled>
+        <button type="submit" data-action="brandSolid" disabled>추가</button>
+      </div>
+    </form>
+    <p id="admin-feedback" role="status"></p>
+    <ul id="admin-list"></ul>
+    <p class="help-text">추가한 관리자에게 /admin 주소를 알려 주세요. 초대 메일은 발송되지 않습니다.</p>`,
+  );
+  applyTheme(body);
+  const form = $('admin-form'),
+    input = $('member-email'),
+    list = $('admin-list'),
+    feedback = $('admin-feedback');
+  const setBusy = (value) => {
+    for (const control of [...form.elements, ...list.querySelectorAll('button')]) control.disabled = value;
+  };
+  async function update(method = 'GET', email) {
+    const adding = method === 'POST';
+    if (email && !confirm(email + '\n' + T(adding ? '관리자로 추가할까요?' : '관리자 권한을 해제할까요?'))) return;
+    setBusy(true);
+    feedback.className = '';
+    feedback.textContent = T('불러오는 중');
+    let message = '';
+    try {
+      if (email) {
+        await request('/api/admins', {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        if (adding) input.value = '';
+        message = T(adding ? '관리자를 추가했습니다.' : '관리자 권한을 해제했습니다.');
+        list.replaceChildren();
+      }
+      const data = await request('/api/admins');
+      input.placeholder = 'name@' + data.domain;
+      list.replaceChildren();
+      for (const member of data.admins) {
+        const item = make('li');
+        item.append(make('span', '', member.email));
+        if (member.role === 'admin') {
+          const remove = actionStyle(make('button', '', T('권한 해제')), 'neutralOutline', 'small');
+          remove.setAttribute('aria-label', member.email + ' ' + T('권한 해제'));
+          remove.onclick = () => update('DELETE', member.email);
+          item.append(remove);
+        } else {
+          const owner = member.role === 'owner';
+          item.append(badgeStyle(make('span', '', T(owner ? '최고 관리자' : '고정 관리자')), owner ? 'brand' : 'neutral'));
+        }
+        list.append(item);
+      }
+      feedback.textContent = message;
+    } catch (error) {
+      feedback.className = 'error';
+      feedback.textContent = [message, T(error.message)].filter(Boolean).join(' ');
+    } finally {
+      setBusy(!list.childElementCount);
+    }
+  }
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    if (input.value.trim() && !input.disabled) update('POST', input.value.trim().toLowerCase());
+  };
+  update();
+};
 async function templateList() {
   return cloud
     ? (await request('/api/templates')).templates
@@ -1065,6 +1138,12 @@ function shell() {
   $('sections').hidden = adminPage;
   $('guide').hidden = !adminPage;
   $('admin-upload').hidden = !adminPage;
+  $('admin-account').hidden = !manager() || !cloud;
+  if (manager() && cloud) {
+    $('admin-role').textContent = T(cloud.canManageAdmins ? '최고 관리자' : '관리자');
+    $('admin-email').textContent = cloud.email;
+    $('manage-admins').hidden = !cloud.canManageAdmins;
+  }
   $('switch-view').hidden = !canPublish();
   $('switch-view').href = adminPage ? '/studio' : '/admin';
   $('switch-view').innerHTML = icon(adminPage ? 'left' : 'settings');
@@ -1332,7 +1411,7 @@ async function start() {
   try {
     cloud = await window.HanpassCloud;
     if (adminPage && !canPublish()) {
-      location.replace('/studio');
+      location.replace('/studio?open=admin');
       return;
     }
     if (!adminPage)
@@ -1346,6 +1425,12 @@ async function start() {
       });
     }
     const url = new URL(location.href);
+    if (!canPublish() && url.searchParams.get('open') === 'admin') {
+      $('admin-denied').querySelector('strong').textContent = cloud.email;
+      $('admin-denied').hidden = false;
+      url.searchParams.delete('open');
+      history.replaceState(null, '', url);
+    }
     const requested = !adminPage && url.searchParams.get('template');
     if (requested) {
       // Resolve only published IDs or built-in examples, never a client-supplied URL.

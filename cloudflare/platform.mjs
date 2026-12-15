@@ -1,5 +1,6 @@
 import {publicGallery} from './covers.mjs';
-import {templates,isAdmin} from './templates.mjs';
+import {admins,isOwner,normalizeEmail,roleFor} from './admins.mjs';
+import {templates} from './templates.mjs';
 import {landing,introAssets} from './landing.mjs';
 import {createRemoteJWKSet, jwtVerify} from 'jose';
 
@@ -17,8 +18,8 @@ export async function identity(req,env){
   if(!keys.has(issuer))keys.set(issuer,createRemoteJWKSet(new URL(issuer+'/cdn-cgi/access/certs')));
   let payload;
   try{({payload}=await jwtVerify(token,keys.get(issuer),{issuer,audience:env.ACCESS_AUD,algorithms:['RS256'],requiredClaims:['exp','iat','sub','email']}))}catch{fail('로그인이 만료되었습니다. 다시 로그인해 주세요.',401)}
-  const email=String(payload.email).toLowerCase();
-  if(email.split('@').length!==2||email.split('@')[1]!==env.ALLOWED_EMAIL_DOMAIN)fail('한패스 팀 계정만 사용할 수 있습니다.',403);
+  const email=normalizeEmail(payload.email);
+  if(!email||(!email.endsWith('@'+env.ALLOWED_EMAIL_DOMAIN)&&!(await isOwner(env,email))))fail('한패스 팀 계정만 사용할 수 있습니다.',403);
   return {email};
 }
 
@@ -57,7 +58,11 @@ export async function api(req,env,user){
   const url=new URL(req.url),path=url.pathname,owner=user.email;
   if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.get('Origin')!==url.origin)return json({error:'다른 출처의 요청은 허용되지 않습니다.'},403);
 
-  if(path==='/api/session'&&req.method==='GET')return json({email:owner,role:isAdmin(env,owner)?'admin':'staff',storage:'cloudflare',database:Boolean(env.DB),files:Boolean(env.FILES)});
+  if(path==='/api/session'&&req.method==='GET'){
+    const role=await roleFor(env,owner);
+    return json({email:owner,role:role==='staff'?'staff':'admin',canManageAdmins:role==='owner',storage:'cloudflare',database:Boolean(env.DB),files:Boolean(env.FILES)});
+  }
+  if(path==='/api/admins'&&env.DB)return admins(req,env,user,{json,readBody});
   if(!env.DB||!env.FILES) return json({error:'저장소 연결을 준비 중입니다.'},503);
   if(path==='/api/templates'||path.startsWith('/api/templates/'))return templates(req,env,user,{json,readBody,validateDocument,ownsAssets});
   if(path==='/api/projects'&&req.method==='GET'){
@@ -69,7 +74,7 @@ export async function api(req,env,user){
     if(!req.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON 요청이 필요합니다.'},415);
     let input;try{input=JSON.parse(new TextDecoder().decode(await readBody(req,2*1024*1024)))}catch(e){if(e.status)throw e;return json({error:'올바른 JSON이 아닙니다.'},400)}
     const d=validateDocument(input.document,project[1]),revision=input.revision;
-    if(d.workspace==='admin'&&!isAdmin(env,owner))return json({error:'관리자 전용 작업입니다.'},403);
+    if(d.workspace==='admin'&&await roleFor(env,owner)==='staff')return json({error:'관리자 전용 작업입니다.'},403);
     if(!Number.isSafeInteger(revision)||revision<0)return json({error:'저장 버전을 확인해 주세요.'},400);
     if(!await ownsAssets(env,d,owner))return json({error:'사용할 수 없는 원본입니다.'},403);
     const now=Date.now(),document=JSON.stringify({...d,updated:now});
@@ -119,10 +124,10 @@ export default {async fetch(req,env){
       }
       throw error;
     }
-    if(url.pathname==='/studio' && url.searchParams.get('open')==='admin' && isAdmin(env,user.email)){
+    if(url.pathname==='/studio' && url.searchParams.get('open')==='admin' && await roleFor(env,user.email)!=='staff'){
       return Response.redirect(new URL('/admin',url),302);
     }
-    if(adminPage&&!isAdmin(env,user.email))return Response.redirect(new URL('/studio',url),302);
+    if(adminPage&&await roleFor(env,user.email)==='staff')return Response.redirect(new URL('/studio?open=admin',url),302);
     if(adminPage||['/studio','/studio/'].includes(url.pathname)){
       url.pathname='/';
       req=new Request(url,req);

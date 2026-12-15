@@ -37,6 +37,16 @@
       <a id="switch-view" data-action="neutralWeak" data-size="small" hidden></a>
     </header>
     <main id="gallery" hidden>
+      <div id="admin-account" hidden>
+        <span id="admin-role" data-badge="brand"></span>
+        <span id="admin-email"></span>
+        <button id="manage-admins" data-action="neutralOutline" data-size="small" hidden>
+          <i data-icon="settings"></i>관리자 관리
+        </button>
+      </div>
+      <p id="admin-denied" role="status" hidden>
+        <strong></strong> · <span>현재 계정에는 관리자 권한이 없습니다. 최고 관리자에게 권한을 요청하세요.</span>
+      </p>
       <div class="catalog-head">
         <div>
           <div class="title-line">

@@ -566,3 +566,7 @@ body:has(dialog[open]) {
     scroll-behavior: smooth;
   }
 }
+dialog a[href="/admin"] {
+  margin-top: 10px;
+  width: 100%;
+}
