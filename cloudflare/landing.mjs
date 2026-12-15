@@ -1,3 +1,8 @@
+import { sampleCatalog } from '../dist/sample-templates.js';
+import { icon as studioIcon } from '../dist/card-icons.js';
+
+const samples = sampleCatalog();
+
 // Keep public artwork separate from the authenticated studio and its API.
 export const introAssets = new Set([
   '/assets/studio-mark.svg',
@@ -7,6 +12,9 @@ export const introAssets = new Set([
   '/vendor/seed/NOTICE.txt',
   '/hanpass.css',
   '/intro/intro.css',
+  '/gallery.css',
+  '/intro/gallery.js',
+  ...samples.map((entry) => entry.cover),
   '/intro/intro.js',
   '/intro/motion.wasm',
   '/intro/hanpass.svg',
@@ -32,15 +40,16 @@ export const landing = `<!doctype html>
   <link rel="preload" href="/assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/assets/studio-mark.svg">
   <link rel="stylesheet" href="/vendor/seed/hanpass.css" />
-    <link rel="stylesheet" href="/hanpass.css" />
-    <link rel="stylesheet" href="/intro/intro.css">
+  <link rel="stylesheet" href="/hanpass.css" />
+  <link rel="stylesheet" href="/gallery.css">
+  <link rel="stylesheet" href="/intro/intro.css">
   <script type="module" src="/intro/intro.js"></script>
 </head>
 <body>
   <header>
-    <a class="brand" href="/" aria-label="Hanpass Design"><img src="/intro/hanpass.svg" alt="hanpass"><span>Design</span></a>
+    <a class="brand" href="/"><img src="/intro/hanpass.svg" alt="hanpass" /></a>
     <nav id="links">
-      <a href="/studio" data-en="Templates">템플릿</a>
+      <a href="#gallery" data-en="Templates">템플릿</a>
       <a href="/studio#mine" data-en="My projects">내 작업</a>
       <button id="guide" data-en="How to use" aria-haspopup="dialog">이용 가이드</button>
     </nav>
@@ -56,19 +65,31 @@ export const landing = `<!doctype html>
       </button>
     </div>
   </header>
-  <main class="hero" aria-label="한패스 디자인 소개" data-label="About Hanpass Design">
-    <svg class="masks" aria-hidden="true">
+  <main>
+  <section class="hero" aria-label="한패스 디자인 소개" data-label="About Hanpass Design">
+    <!-- Solid Compact paths from hanpass logo symbol_v01.ai, in 340 pt local coordinates. -->
+    <svg class="photos" viewBox="0 0 746 704" aria-hidden="true">
       <defs>
-        <clipPath id="hieut" clipPathUnits="objectBoundingBox">
-          <path d="M0 0H1V.23H.91A.5 .49 0 1 1 .09 .23H0Z"/>
+        <clipPath id="hieut">
+          <path d="M340 0H0V78H27.027C9.927 104.519 0 136.1 0 170C0 263.888 76.112 340 170 340C263.888 340 340 263.888 340 170C340 136.1 330.073 104.519 312.973 78H340Z"/>
+        </clipPath>
+        <clipPath id="pieup">
+          <path d="M340 0H0V78H25.943V262H0V340H340V262H314.058V78H340Z"/>
+        </clipPath>
+        <clipPath id="siot">
+          <path d="M340 340H0L75.35 0H264.569Z"/>
         </clipPath>
       </defs>
+      <g class="shot current" clip-path="url(#hieut)">
+        <image href="/intro/seoul.webp" width="340" height="340" preserveAspectRatio="xMidYMid slice"/>
+      </g>
+      <g class="shot" transform="translate(112 364)" clip-path="url(#siot)">
+        <image href="/intro/design.webp" width="340" height="340" preserveAspectRatio="xMidYMid slice"/>
+      </g>
+      <g class="shot" transform="translate(406 100)" clip-path="url(#pieup)">
+        <image href="/intro/team.webp" width="340" height="340" preserveAspectRatio="xMidYMid slice"/>
+      </g>
     </svg>
-    <div class="photos" aria-hidden="true">
-      <div class="shot current"><img alt="" draggable="false" src="/intro/seoul.webp" fetchpriority="high"></div>
-      <div class="shot"><img alt="" draggable="false" src="/intro/design.webp"></div>
-      <div class="shot"><img alt="" draggable="false" src="/intro/team.webp"></div>
-    </div>
     <div class="copy">
       <div id="captions" aria-live="off" aria-atomic="true">
         <section>
@@ -84,7 +105,7 @@ export const landing = `<!doctype html>
           <p data-en="Download a single card or export the whole series in one go.">현재 카드 한 장이나 전체를 내려받을 수 있어요.</p>
         </section>
       </div>
-      <a data-action="neutralWeak" data-size="large" class="start" href="/studio"><span data-en="Open studio">스튜디오 시작하기</span>${arrow}</a>
+      <a data-action="neutralWeak" data-size="large" class="start" href="#gallery"><span data-en="Browse templates">템플릿 둘러보기</span>${arrow}</a>
     </div>
     <div class="controls">
       <div class="counter">
@@ -101,12 +122,62 @@ export const landing = `<!doctype html>
         <button id="next" aria-label="다음 장면" data-label="Next slide">${chevron}</button>
       </div>
     </div>
+  </section>
+  <section id="gallery" aria-labelledby="catalog-title">
+    <div class="catalog-head">
+      <div>
+        <div class="title-line">
+          <h2 id="catalog-title" data-en="Card news templates">카드뉴스 템플릿</h2>
+          <span id="result-count" data-badge="brand" aria-live="polite"></span>
+        </div>
+        <p id="catalog-caption" data-en="Preview a design, then sign in to edit your own copy.">원하는 디자인을 미리 보고, 로그인 후 내 언어로 편집하세요.</p>
+      </div>
+      <label class="search">${studioIcon('search')}<input type="search" id="query" aria-label="템플릿 검색" data-label="Search templates" placeholder="템플릿 검색"></label>
+    </div>
+    <div class="gallery-controls">
+      <div id="filters" role="group" aria-label="카드 규격" data-label="Card format">
+        <button data-filter="all" aria-pressed="true"><span data-en="All">전체</span></button>
+        <button data-filter="square" aria-pressed="false"><i data-icon="square">${studioIcon('square')}</i><span data-en="Square 1:1">정사각형 1:1</span></button>
+        <button data-filter="portrait" aria-pressed="false"><i data-icon="portrait">${studioIcon('portrait')}</i><span data-en="Portrait 4:5">세로형 4:5</span></button>
+      </div>
+      <select id="sort" aria-label="정렬" data-label="Sort">
+        <option value="updated" data-en="Newest">최신순</option>
+        <option value="title" data-en="Name">이름순</option>
+      </select>
+    </div>
+    <div id="gallery-grid"></div>
+    <div id="gallery-state" hidden>
+      ${studioIcon('search')}
+      <span role="status" data-en="No matching templates.">검색 조건에 맞는 템플릿이 없습니다.</span>
+      <button id="reset" data-action="neutralWeak" data-size="small" data-en="Clear filters">검색 조건 초기화</button>
+    </div>
+    <p id="gallery-error" hidden data-en="Could not load new covers. Showing sample designs.">새 표지를 불러오지 못해 기본 디자인만 표시합니다.</p>
+    <template id="cover-card">
+      <button class="template" aria-haspopup="dialog">
+        <span class="cover">
+          <img class="cover-art" alt="">
+          <span class="cover-count">${studioIcon('stack')}<span></span></span>
+          <span class="open-card">${studioIcon('search')}<span></span></span>
+        </span>
+        <span class="template-title"><b></b><small></small></span>
+      </button>
+    </template>
+    <script id="sample-covers" type="application/json">${JSON.stringify(samples).replaceAll('<','\\u003c')}</script>
+  </section>
   </main>
+  <dialog id="preview" aria-labelledby="preview-title">
+    <form method="dialog"><button aria-label="닫기" data-label="Close">${close}</button></form>
+    <h2 id="preview-title"></h2>
+    <p id="preview-meta"></p>
+    <img id="preview-cover" alt="">
+    <a id="edit-design" data-action="brandSolid" data-size="large"><span data-en="Edit template">편집하기</span>${arrow}</a>
+    <p data-en="A Hanpass sign-in is required to edit.">편집하려면 한패스 계정으로 로그인해 주세요.</p>
+  </dialog>
   <dialog aria-labelledby="guide-title">
     <form method="dialog"><button aria-label="닫기" data-label="Close">${close}</button></form>
     <h2 id="guide-title" data-en="Making a card series">카드뉴스 만들기</h2>
     <ol>
-      <li><b data-en="Choose your template">템플릿 선택</b><p data-en="Sign in with your Hanpass account. Select a country and a template to open your own copy.">한패스 계정으로 로그인한 뒤 국가와 템플릿을 선택하세요. 내 작업에 복사본이 생겨요.</p></li>
+      <li><b data-en="Choose your template">템플릿 선택</b><p data-en="Preview a template and click Edit template. Sign in with your Hanpass account to open a copy.">관심 있는 표지를 누르고 편집하기를 선택하세요. 한패스 계정으로 로그인하면 해당 템플릿의 복사본이 열려요.</p></li>
       <li><b data-en="Edit text and photos">문구와 사진 편집</b><p data-en="Double-click text or tap Edit text. Select a photo to replace it. Locked elements stay in place.">문구를 더블클릭하거나 문구 편집을 누르세요. 사진을 누르면 교체할 수 있어요. 잠긴 요소는 유지돼요.</p></li>
       <li><b data-en="Export your cards">내보내기</b><p data-en="Changes save automatically. Export one or all cards as PNG or SVG.">수정한 내용은 자동 저장돼요. 내보내기에서 현재 카드나 전체 카드를 PNG 또는 SVG로 받으세요.</p></li>
     </ol>

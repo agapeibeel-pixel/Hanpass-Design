@@ -11,7 +11,7 @@
   --hp-blue-50: #eef4ff;
   --hp-blue-100: #dce9ff;
   --hp-blue-200: #b2ceff;
-  --hp-blue-600: #134bd0;
+  --hp-blue-600: #114cd1;
   --hp-blue-700: #103fad;
   --hp-blue-800: #10358b;
   --hp-navy: #0b1733;
@@ -134,13 +134,6 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  color: var(--ink);
-  font-weight: 670;
-  letter-spacing: -0.048em;
-  font-size: 21px;
-  line-height: 1;
 }
 .brand img {
   display: block;
@@ -254,10 +247,6 @@ dialog::backdrop {
   background: rgb(11 23 51 / 0.48);
 }
 @media (max-width: 810px) {
-  .brand {
-    font-size: 17px;
-    gap: 5px;
-  }
   .brand img {
     width: 96px;
   }

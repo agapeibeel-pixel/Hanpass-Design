@@ -1,6 +1,9 @@
 // Translate application chrome only. Artboard content and user-provided names
 // never pass through this dictionary.
 const english = {
+  '홈에 제목과 표지 공개': 'Display the title and cover on the home page',
+  '선택하면 로그인 전에도 제목과 첫 장을 볼 수 있습니다. 선택을 해제하고 다시 공유하면 홈에서 사라집니다.': 'Anyone can see the title and first page. Uncheck and republish to remove the preview.',
+  '미리보기 표지가 올바르지 않습니다.': 'Invalid cover preview.',
   '디자인 원본을 등록하고 국가별 담당자에게 공유하세요.': 'Upload original designs and share them with local teams.',
   '저장한 카드뉴스를 이어서 편집하세요.': 'Continue editing your saved projects.',
   '국가를 선택하고 템플릿에서 문구와 사진을 바꿔 보세요.': 'Choose your country, then edit the text and photos in a template.',
@@ -156,10 +159,12 @@ const english = {
   '여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.':
     'Multiple artboards are numbered and downloaded together as a ZIP.',
   다운로드: 'Download',
-  '직원에게 템플릿 공유': 'Publish for staff',
+  '템플릿 공유 설정': 'Sharing settings',
+  '홈 공개': 'Public cover',
+  '직원 공유': 'Staff only',
   '현재 아트보드를 공유 템플릿으로 등록합니다. 각국 직원은 자신의 복사본에서 문구와 이미지를 편집할 수 있습니다.':
     'Publish these artboards as a shared template. Staff can edit text and images in their own copies.',
-  '공유 범위 · 로그인한 한패스 직원': 'Available to signed-in Hanpass staff.',
+  '편집 권한 · 로그인한 한패스 직원': 'Editing is limited to signed-in Hanpass staff.',
   '로컬 미리보기 · 이 브라우저에서 공유 흐름을 확인할 수 있습니다.':
     'Local preview · templates are shared within this browser.',
   '공유 템플릿에 등록했습니다.': 'Template published.',

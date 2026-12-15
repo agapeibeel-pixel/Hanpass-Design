@@ -1,4 +1,4 @@
-// The preview has editable examples even before the first team publication.
+// Keep editable artwork behind Access. Only the landing page metadata and raster covers are public.
 const examples = [
   {
     title: '첫 해외송금 가이드',
@@ -187,6 +187,18 @@ function artwork(example, index) {
     '" href="IMAGE"/></svg>';
   return { name, image: '/assets/' + image, markup: source };
 }
+export function sampleCatalog() {
+  return examples.map((example, i) => ({
+    id: 'sample-' + i,
+    title: example.title,
+    english: example.english,
+    pageCount: example.pages?.length ?? example.details.length + 1,
+    width: 1080,
+    height: example.square ? 1080 : 1350,
+    cover: '/intro/covers/sample-' + i + '.jpg',
+  }));
+}
+
 export function sampleTemplates() {
   return examples.map((example, i) => ({
     id: 'sample-' + i,

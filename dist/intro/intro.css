@@ -97,7 +97,7 @@ nav > *:hover,
 .hero {
   --inset: max(6.5vw, calc((100vw - 1470px) / 2));
   margin: 0 var(--margin) var(--margin);
-  height: calc(100svh - var(--head) - var(--margin));
+  height: min(calc(100svh - var(--head) - var(--margin)), 45vw, 740px);
   min-height: 485px;
   position: relative;
   isolation: isolate;
@@ -111,74 +111,20 @@ nav > *:hover,
   align-items: center;
   padding: 0 var(--inset) 2.5vh;
 }
-/* The three solid silhouettes are Hanpass's ㅎ, ㅍ and ㅅ picture frames. */
-.masks {
-  width: 0;
-  height: 0;
-  position: absolute;
-}
 .photos {
   position: absolute;
   right: max(5vw, calc((100vw - 1490px) / 2));
   top: 48%;
-  width: min(46vw, 80svh, 765px);
-  aspect-ratio: 811/685;
+  width: min(44vw, 77svh, 715px);
+  height: auto;
+  max-height: 88%;
+  aspect-ratio: 746 / 704;
   transform: translateY(-50%);
   pointer-events: none;
 }
-.shot {
-  position: absolute;
-  overflow: hidden;
-  will-change: transform;
-}
-.shot img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.shot:first-child {
-  top: 0;
-  left: 0;
-  width: 45%;
-  aspect-ratio: 1;
-  clip-path: url(#hieut);
-  z-index: 2;
-}
-
-.shot:nth-child(2) {
-  top: 49.6%;
-  left: 14.8%;
-  width: 48.3%;
-  height: 50.4%;
-  clip-path: polygon(24% 0, 75% 0, 100% 100%, 0 100%);
-}
-
-.shot:nth-child(3) {
-  top: 19.4%;
-  right: 0;
-  width: 47.3%;
-  height: 49.7%;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 25%,
-    93% 25%,
-    93% 75%,
-    100% 75%,
-    100% 100%,
-    0 100%,
-    0 75%,
-    7% 75%,
-    7% 25%,
-    0 25%
-  );
-}
-.shot:nth-child(3) img {
-  object-position: 50% 20%;
-}
-.shot.current {
-  z-index: 3;
+.shot image {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .copy {
   position: relative;
@@ -360,25 +306,18 @@ dialog .start {
   margin: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .shot {
-    animation: assemble 1.05s cubic-bezier(0.17, 0.88, 0.26, 1.04) backwards;
+  .shot image {
+    animation: reveal 0.8s ease-out backwards;
   }
-  .shot:nth-child(2) {
+  .shot:nth-of-type(2) image {
     animation-delay: 0.26s;
   }
-  .shot:nth-child(3) {
+  .shot:nth-of-type(3) image {
     animation-delay: 0.13s;
   }
-  @keyframes assemble {
+  @keyframes reveal {
     from {
       opacity: 0;
-      translate: 0 13%;
-      scale: 0.78;
-    }
-    to {
-      opacity: 1;
-      translate: 0;
-      scale: 1;
     }
   }
   .hero {
@@ -431,9 +370,6 @@ dialog .start {
   .brand img {
     width: 110px;
   }
-  .brand {
-    font-size: 20px;
-  }
   nav {
     font-size: 15px;
   }
@@ -481,7 +417,8 @@ dialog .start {
   }
   .hero {
     --inset: 6vw;
-    min-height: 560px;
+    min-height: min(94svh, 830px);
+    height: auto;
     border-radius: 26px;
     padding: 5svh var(--inset) 88px;
     flex-direction: column;
@@ -493,7 +430,8 @@ dialog .start {
     position: relative;
     inset: auto;
     transform: none;
-    width: min(78vw, 44svh, 520px);
+    width: min(78vw, 40svh, 520px);
+    max-height: none;
     flex: none;
   }
   .copy {
@@ -548,10 +486,6 @@ dialog .start {
   }
 }
 @media (max-width: 480px) {
-  .brand {
-    font-size: 18px;
-    gap: 5px;
-  }
   .brand img {
     width: 99px;
   }
@@ -567,7 +501,7 @@ dialog .start {
     padding: 24px var(--inset) 75px;
   }
   .hero .photos {
-    width: min(74vw, 39svh);
+    width: min(74vw, 33svh);
   }
   .controls {
     bottom: 16px;
@@ -579,11 +513,6 @@ dialog .start {
     margin-top: 14px;
   }
 }
-@media (max-width: 355px) {
-  .brand span {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -592,4 +521,48 @@ dialog .start {
 
 .hero :focus-visible {
   outline-color: white;
+}
+
+#gallery {
+  scroll-margin-top: 12px;
+}
+#gallery .template {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+#gallery .cover-art {
+  object-fit: contain;
+}
+#preview {
+  width: min(480px, 92vw);
+  max-height: 92dvh;
+}
+#preview-title {
+  margin-right: 30px;
+  overflow-wrap: anywhere;
+}
+#preview-cover {
+  display: block;
+  max-width: 100%;
+  max-height: 52dvh;
+  margin: 18px auto;
+  box-shadow: var(--shadow);
+}
+#edit-design {
+  width: 100%;
+}
+#preview p:last-child,
+#gallery-error {
+  font-size: var(--seed-font-size-t3);
+  text-align: center;
+  margin-top: 12px;
+  color: var(--muted);
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }

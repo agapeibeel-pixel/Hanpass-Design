@@ -7,6 +7,10 @@ const root=path.resolve('dist');
 const types={'.txt':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.webm':'video/webm','.json':'application/json','.zip':'application/zip'};
 http.createServer(async(req,res)=>{try{
  const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+ if(pathname==='/gallery.json'){
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({local:true}));
+   return;
+ }
  if(pathname==='/api/session'){
    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({storage:'local'}));
    return;

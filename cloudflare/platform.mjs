@@ -1,3 +1,4 @@
+import {publicGallery} from './covers.mjs';
 import {templates,isAdmin} from './templates.mjs';
 import {landing,introAssets} from './landing.mjs';
 import {createRemoteJWKSet, jwtVerify} from 'jose';
@@ -103,6 +104,8 @@ export default {async fetch(req,env){
     if(['/', '/index.html'].includes(url.pathname)&&['GET','HEAD'].includes(req.method))return new Response(req.method==='HEAD'?null:landing,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin'}});
 
     if(introAssets.has(url.pathname) && ['GET','HEAD'].includes(req.method))return env.ASSETS.fetch(req);
+
+    if(req.method==='GET' && (url.pathname==='/gallery.json'||url.pathname.startsWith('/covers/')))return await publicGallery(req,env,json);
 
     const adminPage=['/admin','/admin/'].includes(url.pathname);
     // The existing Access application starts interactive sign-in on /studio.
