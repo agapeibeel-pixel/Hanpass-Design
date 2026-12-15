@@ -7,6 +7,7 @@ import { canvasControls, isLocked } from './canvas-controls.js';
 import { textRuns, runIndex, readRun, wrapRuns, alignText } from './card-text.js';
 import { clean, serialize } from './card-svg.js';
 import { T, chromeLabels } from './card-language.js';
+import { editHistory } from './card-history.js';
 import { icon } from './card-icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,6 +48,7 @@ sheet.textContent = `
 `;
 shadow.append(sheet);
 let project,
+  edits,
   docs = [],
   cloud,
   active = 0,
@@ -76,10 +78,14 @@ function status(message, error = false) {
 }
 function pageFrom(source, name, ref = null, allowLinked = false) {
   const { svg, width, height } = clean(source, allowLinked);
-  return { svg, width, height, name, ref, url: null, undo: [], redo: [] };
+  return { svg, width, height, name, ref, url: null };
+}
+function invalidatePreview(page) {
+  if (page.url) URL.revokeObjectURL(page.url);
+  page.url = null;
 }
 function thumbnail(page) {
-  if (page.url) URL.revokeObjectURL(page.url);
+  invalidatePreview(page);
   page.url = URL.createObjectURL(new Blob([serialize(page.svg)], { type: 'image/svg+xml' }));
   return page.url;
 }
@@ -169,7 +175,8 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 function release() {
-  if (project) for (const p of project.pages) if (p.url) URL.revokeObjectURL(p.url);
+  if (project) project.pages.forEach(invalidatePreview);
+  edits = null;
 }
 function mount(next, index = 0) {
   $('gallery-grid').replaceChildren();
@@ -179,6 +186,7 @@ function mount(next, index = 0) {
   galleryRun++;
   release();
   project = next;
+  edits = editHistory(project, invalidatePreview);
   active = index;
   tab = 'text';
   zoom = 1;
@@ -281,15 +289,12 @@ $('zoom-out').onclick = () => {
 };
 $('prev').onclick = () => selectPage(active - 1);
 $('next').onclick = () => selectPage(active + 1);
-function historyButtons() {
-  $('undo').disabled = !current().undo.length;
-  $('redo').disabled = !current().redo.length;
+function historyButtons(pending = false) {
+  $('undo').disabled = !pending && !edits.canUndo;
+  $('redo').disabled = pending || !edits.canRedo;
 }
 function snapshot() {
-  const p = current();
-  p.undo.push(serialize(p.svg));
-  if (p.undo.length > 20) p.undo.shift();
-  p.redo.length = 0;
+  edits.artwork(current());
   historyButtons();
 }
 function updatePage() {
@@ -301,18 +306,31 @@ function updatePage() {
   $('pages').children[active].querySelector('img').src = thumbnail(page);
   changed();
 }
-function restore(from, to) {
+function restore(direction) {
   controls.choose(null);
-  const p = current();
-  if (!p[from].length) return;
-  p[to].push(serialize(p.svg));
-  p.svg = clean(p[from].pop()).svg;
+  const index = edits.step(direction);
+  if (index === null) return;
+  if (active !== index) zoom = 1;
+  active = index;
   historyFocus = false;
-  updatePage();
+  $('project-title').textContent = project.title;
+  if (tab === 'image' && !layers('image').length) tab = 'text';
   render();
+  changed();
 }
-$('undo').onclick = () => restore('undo', 'redo');
-$('redo').onclick = () => restore('redo', 'undo');
+$('undo').onclick = () => restore('undo');
+$('redo').onclick = () => restore('redo');
+document.addEventListener('keydown', (event) => {
+  if (!project || busy || $('dialog').open || event.defaultPrevented || event.isComposing ||
+      event.altKey || !(event.ctrlKey || event.metaKey)) return;
+  // Keep the browser's character-level undo while typing, including IME input.
+  if (event.target.isContentEditable || event.target.closest?.('input, textarea, select')) return;
+  const key = event.key.toLowerCase();
+  const redo = (key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey && !event.shiftKey);
+  if (key !== 'z' && !redo) return;
+  event.preventDefault();
+  restore(redo ? 'redo' : 'undo');
+});
 const layerName = (el, index) =>
   el.getAttribute('data-name') || el.id || T(tab === 'text' ? '텍스트' : '이미지') + ' ' + pad(index + 1);
 function layers(kind = tab) {
@@ -337,6 +355,7 @@ const controls = canvasControls({
   shadow,
   manager,
   selectField,
+  historyButtons,
   snapshot,
   updatePage,
   lock: toggleLock,
@@ -811,14 +830,16 @@ async function linkImages(pages, files) {
     }
     sources.set(name, source);
   }
-  for (const page of pages) {
+  const affected = pages.filter(page => missingImages([page]).some(name => sources.has(name)));
+  if (affected.length && pages === project?.pages) edits.artwork(current(), affected);
+  for (const page of affected) {
+    invalidatePreview(page);
     for (const image of page.svg.querySelectorAll('image[data-missing-image]')) {
       const source = sources.get(image.getAttribute('data-missing-image'));
       if (!source) continue;
       image.setAttribute('href', source);
       image.removeAttribute('data-missing-image');
       page.ref = null;
-      page.undo.length = page.redo.length = 0;
     }
   }
   return sources.size;
@@ -932,6 +953,7 @@ function importDialog(append = false, initialFiles = []) {
         await persist();
         if (append) {
           const index = project.pages.length;
+          edits.structure(current(), incoming[0]);
           project.pages.push(...incoming);
           selectPage(index);
         } else mount({ id: crypto.randomUUID(), title, pages: incoming });
@@ -975,11 +997,15 @@ $('rename').onclick = () => {
   body.querySelector('.dialog-actions').append(
     action('적용', () => {
       if (!$('new-name').value.trim() || !$('board-name').value.trim()) throw Error('이름을 입력해 주세요.');
-      project.title = $('new-name').value.trim();
-      $('project-title').textContent = project.title;
       const p = current();
-      p.name = $('board-name').value.trim();
       const dest = Number($('board-order').value);
+      const title = $('new-name').value.trim();
+      const name = $('board-name').value.trim();
+      if (title === project.title && name === p.name && dest === active) return $('dialog').close();
+      edits.structure(p);
+      project.title = title;
+      $('project-title').textContent = project.title;
+      p.name = name;
       project.pages.splice(active, 1);
       project.pages.splice(dest, 0, p);
       active = dest;
