@@ -8,6 +8,9 @@
   "compatibility_date": "2026-09-30",
   "workers_dev": true,
   "preview_urls": false,
+  "previews": {
+    "vars": { "HANPASS_PREVIEW": "public-only" }
+  },
   "triggers": {"crons": []},
   "routes": [
     { "pattern": "hanpass-design.kr", "custom_domain": true },
