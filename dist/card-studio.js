@@ -38,7 +38,10 @@ sheet.textContent = `
   :host{display:block}
   :host>svg{display:block;width:100%;height:100%;user-select:none}
   :host>svg:has(image[data-missing-image]){background:#54627a}
-  text, image {cursor:move;touch-action:none}
+  /* SVG masks hide pixels, but their oversized photo rectangles still intercept clicks.
+     Only editable layers should receive pointer events. Keep this out of saved artwork. */
+  :host>svg * {pointer-events:none}
+  :host>svg :is(text,tspan,image) {pointer-events:visiblePainted;cursor:move;touch-action:none}
   text:hover, image:hover {outline:1px dashed var(--ring)}
   [data-locked="true"] {cursor:default;outline:none!important;touch-action:auto}
 `;
@@ -343,9 +346,10 @@ const controls = canvasControls({
     $('picture-' + layers('image').indexOf(el))?.click();
   },
   editText(el, target) {
-    const run = textRuns(el)[runIndex(el, target)];
+    const runs = textRuns(el);
+    const run = runs[runIndex(el, target)];
     return {
-      run,
+      run, runs,
       value: readRun(run),
       apply(value) {
         if (!el.isConnected || isLocked(el)) return;
@@ -425,7 +429,9 @@ function inspector() {
     const heading = make('div', 'field-heading');
     heading.append(label);
     fields.append(heading);
-    fields.onfocusin = () => controls.choose(el);
+    fields.addEventListener('focusin', (event) => {
+      if (event.target.localName !== 'textarea') controls.choose(el);
+    });
     if (manager()) {
       const locked = isLocked(el);
       const button = make('button', 'field-lock');
@@ -459,7 +465,10 @@ function textFields(el, fields, index, label) {
     if (i === 0) label.htmlFor = input.id;
     input.setAttribute('aria-label', label.textContent + (runs.length > 1 ? ' ' + (i + 1) : ''));
     input.dir = 'auto';
-    input.onfocus = () => (historyFocus = false);
+    input.onfocus = () => {
+      historyFocus = false;
+      controls.choose(el, node);
+    };
     input.oninput = () => {
       if (!historyFocus) {
         snapshot();

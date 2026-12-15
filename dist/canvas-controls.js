@@ -98,12 +98,15 @@ export function canvasControls({
     position();
   }
 
-  function choose(element) {
-    if (element === selected) return;
+  function choose(element, run = null) {
+    if (element === selected) {
+      if (run) activeRun = run;
+      return;
+    }
     finishEdit();
     cancel();
     selected = element;
-    activeRun = null;
+    activeRun = run;
     frame.hidden = true;
     bar.replaceChildren();
     if (!selected) return;
@@ -123,10 +126,13 @@ export function canvasControls({
   function beginText(target) {
     if (!selected || isLocked(selected) || selected.localName !== 'text') return;
     finishEdit();
-    const { value, apply, run } = editText(selected, target);
+    const { value, apply, run, runs } = editText(selected, target);
+    activeRun = run;
+    const index = runs.indexOf(run);
     const range = document.createRange();
     range.selectNodeContents(run);
     const box = range.getBoundingClientRect();
+    const block = runs.length > 1 ? selected.getBoundingClientRect() : box;
     const bounds = artboard.getBoundingClientRect();
     const style = getComputedStyle(run.parentElement);
     const matrix = selected.getScreenCTM();
@@ -149,7 +155,23 @@ export function canvasControls({
     });
     const tip = document.createElement('span');
     tip.className = 'edit-tip';
-    tip.textContent = T('Enter로 적용 · Shift+Enter로 줄바꿈');
+    if (runs.length > 1) {
+      tip.classList.add('edit-navigation');
+      for (const step of [-1, 1]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = T(step < 0 ? '이전 문구' : '다음 문구');
+        button.setAttribute('aria-label', button.title);
+        button.innerHTML = icon(step < 0 ? 'left' : 'right');
+        button.disabled = !runs[index + step];
+        // Commit before switching, without the button blurring the input first.
+        button.onpointerdown = (event) => event.preventDefault();
+        button.onclick = () => beginText(runs[index + step]);
+        tip.append(button);
+        if (step < 0) tip.append((index + 1) + ' / ' + runs.length);
+      }
+      tip.append(T('Enter로 적용'));
+    } else tip.textContent = T('Enter로 적용 · Shift+Enter로 줄바꿈');
     stage.append(tip);
     editor = { input, apply, original: value, tip };
     frame.classList.add('editing');
@@ -159,14 +181,24 @@ export function canvasControls({
       input.style.height = Math.min(bounds.height, input.scrollHeight + 4) + 'px';
       input.style.top =
         Math.max(0, Math.min(bounds.height - input.offsetHeight, box.top - bounds.top - 5)) + 'px';
-      tip.style.top =
-        (input.offsetTop > 32 ? input.offsetTop - 31 : input.offsetTop + input.offsetHeight + 4) + 'px';
+      // Leave the other lines unobstructed while switching between them.
+      const above = Math.min(block.top - bounds.top - 5, input.offsetTop) - tip.offsetHeight - 4;
+      const below = Math.max(block.bottom - bounds.top, input.offsetTop + input.offsetHeight) + 4;
+      tip.style.top = (above >= 0 ? above : below) + 'px';
       tip.style.left = Math.min(input.offsetLeft, Math.max(0, bounds.width - tip.offsetWidth)) + 'px';
     };
     input.oninput();
     input.onblur = () => finishEdit();
     input.onkeydown = (e) => {
       if (e.isComposing) return;
+      if (e.key === 'Tab' && runs.length > 1) {
+        const next = runs[index + (e.shiftKey ? -1 : 1)];
+        if (next) {
+          e.preventDefault();
+          beginText(next);
+        }
+        return;
+      }
       if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
         e.preventDefault();
         e.stopPropagation();
