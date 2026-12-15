@@ -25,6 +25,7 @@ export function canvasControls({
   shadow,
   manager,
   selectField,
+  historyButtons,
   snapshot,
   updatePage,
   lock,
@@ -95,15 +96,20 @@ export function canvasControls({
     input.remove();
     frame.classList.remove('editing');
     if (commit && original !== input.value) apply(input.value);
+    historyButtons();
     position();
   }
 
-  function choose(element) {
-    if (element === selected) return;
+  function choose(element, run = null) {
+    if (element === selected) {
+      if (run) activeRun = run;
+      return;
+    }
     finishEdit();
     cancel();
     selected = element;
-    activeRun = null;
+    stage.dispatchEvent(new Event('selectionchange'));
+    activeRun = run;
     frame.hidden = true;
     bar.replaceChildren();
     if (!selected) return;
@@ -123,10 +129,13 @@ export function canvasControls({
   function beginText(target) {
     if (!selected || isLocked(selected) || selected.localName !== 'text') return;
     finishEdit();
-    const { value, apply, run } = editText(selected, target);
+    const { value, apply, run, runs } = editText(selected, target);
+    activeRun = run;
+    const index = runs.indexOf(run);
     const range = document.createRange();
     range.selectNodeContents(run);
     const box = range.getBoundingClientRect();
+    const block = runs.length > 1 ? selected.getBoundingClientRect() : box;
     const bounds = artboard.getBoundingClientRect();
     const style = getComputedStyle(run.parentElement);
     const matrix = selected.getScreenCTM();
@@ -149,24 +158,51 @@ export function canvasControls({
     });
     const tip = document.createElement('span');
     tip.className = 'edit-tip';
-    tip.textContent = T('Enter로 적용 · Shift+Enter로 줄바꿈');
+    if (runs.length > 1) {
+      tip.classList.add('edit-navigation');
+      for (const step of [-1, 1]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = T(step < 0 ? '이전 문구' : '다음 문구');
+        button.setAttribute('aria-label', button.title);
+        button.innerHTML = icon(step < 0 ? 'left' : 'right');
+        button.disabled = !runs[index + step];
+        // Commit before switching, without the button blurring the input first.
+        button.onpointerdown = (event) => event.preventDefault();
+        button.onclick = () => beginText(runs[index + step]);
+        tip.append(button);
+        if (step < 0) tip.append((index + 1) + ' / ' + runs.length);
+      }
+      tip.append(T('Enter로 적용'));
+    } else tip.textContent = T('Enter로 적용 · Shift+Enter로 줄바꿈');
     stage.append(tip);
     editor = { input, apply, original: value, tip };
     frame.classList.add('editing');
     stage.append(input);
     input.oninput = () => {
+      historyButtons(input.value !== value);
       input.style.height = 'auto';
       input.style.height = Math.min(bounds.height, input.scrollHeight + 4) + 'px';
       input.style.top =
         Math.max(0, Math.min(bounds.height - input.offsetHeight, box.top - bounds.top - 5)) + 'px';
-      tip.style.top =
-        (input.offsetTop > 32 ? input.offsetTop - 31 : input.offsetTop + input.offsetHeight + 4) + 'px';
+      // Leave the other lines unobstructed while switching between them.
+      const above = Math.min(block.top - bounds.top - 5, input.offsetTop) - tip.offsetHeight - 4;
+      const below = Math.max(block.bottom - bounds.top, input.offsetTop + input.offsetHeight) + 4;
+      tip.style.top = (above >= 0 ? above : below) + 'px';
       tip.style.left = Math.min(input.offsetLeft, Math.max(0, bounds.width - tip.offsetWidth)) + 'px';
     };
     input.oninput();
     input.onblur = () => finishEdit();
     input.onkeydown = (e) => {
       if (e.isComposing) return;
+      if (e.key === 'Tab' && runs.length > 1) {
+        const next = runs[index + (e.shiftKey ? -1 : 1)];
+        if (next) {
+          e.preventDefault();
+          beginText(next);
+        }
+        return;
+      }
       if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
         e.preventDefault();
         e.stopPropagation();
@@ -181,6 +217,7 @@ export function canvasControls({
     if (!gesture) return;
     gesture.animation?.cancel();
     gesture = null;
+    stage.classList.remove('snap-x','snap-y');
     frame.classList.remove('dragging');
     frame.style.transform = '';
     position();
@@ -223,7 +260,13 @@ export function canvasControls({
       const margin = Math.min(18, box.width / 2, box.height / 2);
       dx = Math.max(board.left - box.right + margin, Math.min(board.right - box.left - margin, dx));
       dy = Math.max(board.top - box.bottom + margin, Math.min(board.bottom - box.top - margin, dy));
-      movement = movement.translate(dx, dy);
+      const xGap = (board.left + board.right - box.left - box.right) / 2 - dx;
+      const yGap = (board.top + board.bottom - box.top - box.bottom) / 2 - dy;
+      const snapX = !e.altKey && Math.abs(xGap) < 5;
+      const snapY = !e.altKey && Math.abs(yGap) < 5;
+      stage.classList.toggle('snap-x', snapX);
+      stage.classList.toggle('snap-y', snapY);
+      movement = movement.translate(dx + (snapX ? xGap : 0), dy + (snapY ? yGap : 0));
     }
     const transform = matrix(movement);
     dragged = true;
@@ -305,8 +348,8 @@ export function canvasControls({
     const el = e.target.closest?.('text,image');
     if (!el || (!manager() && isLocked(el))) return;
     choose(el);
-    selectField(el, e.target);
-    if (el.localName === 'image' && !isLocked(el) && e.detail === 1) replaceImage(el);
+    selectField(el, e.target, false);
+    if (el.localName === 'image' && !isLocked(el) && e.detail === 2) replaceImage(el);
   });
   shadow.addEventListener('dblclick', (e) => {
     if (!dragged && selected && e.target.closest?.('text') === selected) beginText(e.target);
@@ -321,10 +364,10 @@ export function canvasControls({
   document.addEventListener(
     'pointerdown',
     (e) => {
-      if (!stage.contains(e.target) && !e.target.closest('.props')) choose(null);
+      if (!stage.contains(e.target) && !e.target.closest('.props,.toolbox')) choose(null);
     },
     true,
   );
   new ResizeObserver(() => position()).observe(artboard);
-  return { choose, position, finishEdit };
+  return { choose, position, finishEdit, get selected(){ return selected; } };
 }

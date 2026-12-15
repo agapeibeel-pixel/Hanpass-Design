@@ -6,7 +6,7 @@ const tags = new Set(
   ),
 );
 const attrs = new Set(
-  'id data-name data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
+  'id data-name data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
     ' ',
   ),
 );
@@ -39,6 +39,17 @@ export function clean(source, allowLinked = false) {
     if (name === 'filter' && value !== 'none')
       throw Error('SVG 필터 효과는 이미지로 변환한 뒤 다시 내보내 주세요.');
     if (!attrs.has(name)) return;
+    if (name === 'data-bounds') {
+      const box = value.split(' ').map(Number);
+      if (out.localName !== 'svg' || box.length !== 4 || !(box[2] > 0 && box[3] > 0) ||
+          !box.every(n => Number.isFinite(n) && Math.abs(n) <= 1e8)) return;
+    }
+    if (name === 'data-part') {
+      const roles = {rect: ['base'], g: ['logo','layout','frame','line'], text: ['heading']};
+      if (!roles[out.localName]?.includes(value)) return;
+    }
+    if (['data-position','data-variant'].includes(name) && !/^[0-5]$/.test(value)) return;
+    if (name === 'data-ink' && !/^#[a-f0-9]{6}$/i.test(value)) return;
     if (name === 'data-line-width' || name === 'data-line-size') {
       if (!['text', 'tspan'].includes(out.localName) || !(Number(value) > 0 && Number(value) <= 100000)) return;
     }

@@ -42,7 +42,7 @@ test('landing and private studio retain separate access rules',async()=>{
   const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'};
   assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio"/);
   assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio\/planner\/"/);
-  for(const path of ['/studio/planner/', '/studio/planner/planner.js', '/studio/planner/services.jpeg', '/studio','/admin','/admin/','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
+  for(const path of ['/studio/planner/', '/studio/mini.js','/studio/artwork.js', '/studio/planner/services.jpeg', '/studio','/admin','/admin/','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
   assert.equal((await worker.fetch(request('/studio'),{})).status,503);
   await assert.rejects(identity(new Request(base,{headers:{'Cf-Access-Authenticated-User-Email':admin.email}}),env),e=>e.status===401);
 });
@@ -272,6 +272,12 @@ test('only the verified owner outside the company can reach admin and manage rol
     assert.ok(adminHtml.includes('id="'+name+'"'));
     assert.ok(!staffHtml.includes('id="'+name+'"'));
   }
+  const planner = await visit('/studio/planner/',staff.email);
+  assert.equal(planner.status,200);
+  assert.equal(planner.headers.get('Cache-Control'),'private, no-store');
+  assert.equal(await planner.text(),staffHtml);
+  assert.ok(adminHtml.includes('id="new-brand"'));
+  assert.ok(!staffHtml.includes('id="new-brand"'));
   assert.ok(staffHtml.includes('id="library"'));
   assert.ok(staffHtml.includes('href="/studio/planner/"'));
   assert.ok(!adminHtml.includes('href="/studio/planner/"'));

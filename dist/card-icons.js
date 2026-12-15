@@ -1,4 +1,8 @@
 const paths = {
+  eye:'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3V15H5"/>',
+  up:'<path d="M4 11l8-8 8 8M12 3v18"/>',
+  down:'<path d="M4 13l8 8 8-8M12 21V3"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/>',
   rotate: '<path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
