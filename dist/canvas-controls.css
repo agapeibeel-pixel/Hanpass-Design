@@ -146,6 +146,31 @@
   font-size: 11px;
   pointer-events: none;
 }
+.edit-navigation {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 2px;
+  font-variant-numeric: tabular-nums;
+}
+.edit-navigation button {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+}
+.edit-navigation button:enabled:hover {
+  background: rgb(255 255 255 / 20%);
+}
+.edit-navigation button:disabled {
+  opacity: 0.4;
+}
+.edit-navigation svg {
+  width: 15px;
+  height: 15px;
+}
 .canvas-hint {
   font-size: 12px;
   color: var(--muted);

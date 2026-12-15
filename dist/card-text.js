@@ -23,10 +23,8 @@ function continuation(node) {
 }
 export function runIndex(el, target) {
   const runs = textRuns(el);
-  if (continuation(target)) {
-    while (continuation(target)) target = target.previousSibling;
-    return Math.max(0, runs.indexOf(target));
-  }
+  while (continuation(target)) target = target.previousSibling;
+  if (target?.nodeType === Node.TEXT_NODE) return Math.max(0, runs.indexOf(target));
   return Math.max(
     0,
     runs.findIndex((node) => node.parentElement === target),
@@ -34,6 +32,13 @@ export function runIndex(el, target) {
 }
 export function readRun(node) {
   let value = node.data;
+  // Figma can encode the line boundary twice, as a trailing separator and
+  // a positioned tspan. Don't expose the separator as an extra editable line.
+  const span = node.parentElement;
+  const next = span.nextElementSibling;
+  if (span.localName === 'tspan' && node === span.lastChild &&
+      next?.matches('tspan[x][y], tspan[x][dy]') && !continuation(next))
+    value = value.replace(/(?:\r\n?|[\n\u2028\u2029])$/, '');
   while (continuation(node.nextSibling)) {
     node = node.nextSibling;
     value += '\n' + node.textContent;
