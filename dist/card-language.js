@@ -1,6 +1,18 @@
 // Translate application chrome only. Artboard content and user-provided names
 // never pass through this dictionary.
 const english = {
+  '디자인 삭제': 'Delete design',
+  '디자인을 삭제할까요?': 'Delete this design?',
+  '취소': 'Cancel',
+  '삭제': 'Delete',
+  '초안의 모든 카드가 삭제됩니다. 삭제 후에는 되돌릴 수 없습니다.': 'All cards in this draft will be deleted. This cannot be undone.',
+  '원본과 홈 표지, 직원용 템플릿이 삭제됩니다. 직원이 저장한 작업은 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.':
+    'The original, home preview and staff template will be deleted. Staff copies will be kept. This cannot be undone.',
+  '원본과 직원용 템플릿이 삭제됩니다. 직원이 저장한 작업은 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.':
+    'The original and staff template will be deleted. Staff copies will be kept. This cannot be undone.',
+  '디자인이 변경되었거나 삭제되었습니다. 새로고침해 주세요.': 'This design has changed or was deleted. Please reload.',
+  '저장을 완료한 후 삭제해 주세요.': 'Finish saving before deleting.',
+  '디자인을 삭제했습니다.': 'Design deleted.',
   'Figma에서 SVG 내보내기': 'Export SVG from Figma',
   '사진과 문구를 담은 프레임을 선택하세요. SVG 옵션에서 텍스트 윤곽선을 끄고 ID 속성을 포함하세요.': 'Select the frame with photos and text. Turn off Outline text and enable Include ID attribute in SVG options.',
   '홈 표지에 문구를 반영했습니다.': 'Home preview updated.',
@@ -125,8 +137,8 @@ const english = {
   '추가한 관리자에게 /admin 주소를 알려 주세요. 초대 메일은 발송되지 않습니다.':
     'Share the /admin link with new admins. No invitation is sent.',
   '현재 계정에는 관리자 권한이 없습니다.': 'This account does not have admin access.',
-  '관리자 계정이 따로 있다면 로그아웃한 뒤 관리자 로그인을 눌러 주세요.':
-    'To switch accounts, sign out and then select Admin sign-in.',
+  '관리자 계정이 따로 있다면 로그아웃한 뒤 관리자 전용 주소에서 다시 로그인해 주세요.':
+    'To switch accounts, sign out and sign in again at the dedicated admin URL.',
   '로그아웃': 'Sign out',
   '관리자 로그인': 'Admin sign-in',
   '관리자로 추가할까요?': 'Grant admin access?',
@@ -150,8 +162,8 @@ const english = {
   '다른 창에서 수정됨 · 복사본 저장': 'Edited elsewhere · save a copy',
   '저장 실패 · 다시 시도': 'Save failed · retry',
   '불러오기 실패': 'Could not load',
-  '편집 가능한 문구가 없습니다. Illustrator에서 문자를 윤곽선으로 변환하지 않고 내보내 주세요.':
-    'No editable text. Export from Illustrator with live text instead of outlines.',
+  '편집 가능한 문구가 없습니다. Figma에서는 SVG 옵션의 ‘텍스트 윤곽선’을 끄고, Illustrator에서는 문자를 텍스트로 유지해 다시 내보내세요.':
+    'No editable text. Turn off “Outline text” in Figma’s SVG options or keep live text in Illustrator, then export again.',
   '이 아트보드에는 교체할 이미지가 없습니다.': 'This artboard has no replaceable images.',
   '빈 문구': 'Empty text',
   '문구 편집': 'Edit text',
@@ -188,6 +200,15 @@ const english = {
   '카드뉴스 내보내기': 'Export project',
   '파일 형식': 'File format',
   'PNG 이미지': 'PNG image',
+  'PNG 해상도': 'PNG resolution',
+  '원본 크기 (1×)': 'Original (1×)',
+  '고해상도 (2×)': 'High resolution (2×)',
+  '카드별 크기 적용': 'Per artboard',
+  '화면 확대 비율과 관계없이 무손실 PNG로 저장합니다.': 'Saves a lossless PNG at the selected size, independent of editor zoom.',
+  '원본 크기와 벡터, 포함된 이미지를 유지합니다.': 'Keeps original dimensions, vectors and embedded images.',
+  'PNG는 한 변 8,192px, 총 2,400만 픽셀까지 지원합니다. 더 큰 원본은 SVG로 저장하세요.':
+    'PNG supports up to 8,192 px per side and 24 megapixels. Use SVG for larger originals.',
+  'PNG 크기 제한을 초과했습니다. 낮은 배율이나 SVG를 선택해 주세요.': 'PNG size limit exceeded. Use a smaller scale or SVG.',
   '편집 가능한 SVG': 'Editable SVG',
   '아트보드 범위': 'Artboard range',
   '전체 아트보드': 'All artboards',

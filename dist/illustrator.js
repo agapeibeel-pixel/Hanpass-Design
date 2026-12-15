@@ -1,3 +1,4 @@
+import { outputSize } from './export-size.js';
 import { getDocument, GlobalWorkerOptions, OPS, Util } from '/vendor/pdfjs/build/pdf.min.mjs';
 GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/build/pdf.worker.min.mjs';
 const ns = 'http://www.w3.org/2000/svg';
@@ -28,11 +29,13 @@ function textPaint(ops) {
 }
 async function convert(page) {
   const view = page.getViewport({ scale: 1 });
-  if (view.width > 8192 || view.height > 8192 || view.width * view.height > 24000000)
+  if (!outputSize(view).supported)
     throw Error('아트보드를 8,192px, 2,400만 픽셀 이하로 줄여 주세요.');
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(view.width);
-  canvas.height = Math.ceil(view.height);
+  // Keep extra detail in the flattened artwork without changing the page's logical coordinates.
+  const background = outputSize(view, 2).supported ? page.getViewport({ scale: 2 }) : view;
+  canvas.width = Math.ceil(background.width);
+  canvas.height = Math.ceil(background.height);
   const content = await page.getTextContent(),
     items = content.items.filter((item) => item.str?.trim());
   const ops = await page.getOperatorList(),
@@ -45,7 +48,7 @@ async function convert(page) {
   ]);
   await page.render({
     canvas,
-    viewport: view,
+    viewport: background,
     background: 'rgba(0,0,0,0)',
     operationsFilter: (i, list) => !items.length || !textOps.has(list.fnArray[i]),
   }).promise;

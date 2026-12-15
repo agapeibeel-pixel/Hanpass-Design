@@ -50,3 +50,23 @@ test('pending changes migrate only into their own workspace', async()=>{
   }
   assert.equal(storage.get(key),'{}');
 });
+
+test('design removal uses the displayed admin revision and never deletes unsynced changes', async()=>{
+  const original={...doc,workspace:'admin'};
+  const calls=[];
+  const handler=async(url,options)=>{
+    if(!options.method)return Response.json({projects:[{document:original,revision:4}]});
+    calls.push([url,options.method]);
+    return Response.json({deleted:doc.id});
+  };
+  const staff=await boot(handler).ready;
+  await assert.rejects(staff.deleteDesign(original,2),/관리자/);
+  const client=await boot(handler,new Map(),'/admin').ready;
+  const [entry]=await client.load();
+  await client.deleteDesign(entry,2);
+  assert.deepEqual(calls,[['/api/projects/'+doc.id+'?revision=4&published=2','DELETE']]);
+  await assert.rejects(client.deleteDesign(entry,2),/새로고침/);
+  const offline=await boot(async()=>{throw Error('offline')},new Map(),'/admin').ready;
+  offline.save(original);
+  await assert.rejects(offline.deleteDesign(original,0),/저장/);
+});

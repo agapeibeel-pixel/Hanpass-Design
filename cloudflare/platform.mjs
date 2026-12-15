@@ -1,3 +1,4 @@
+import {deleteDesign} from './delete-design.mjs';
 import {workspacePage} from './workspaces.mjs';
 import {publicGallery} from './covers.mjs';
 import {admins,isOwner,normalizeEmail,roleFor} from './admins.mjs';
@@ -92,6 +93,8 @@ export async function api(req,env,user){
     return json({projects:rows.results.map(r=>({document:JSON.parse(r.document),revision:r.revision,updated:r.updated_at}))});
   }
   const project=path.match(/^\/api\/projects\/([a-f0-9-]+)$/i);
+  if(project&&UUID.test(project[1])&&req.method==='DELETE')
+    return deleteDesign(env,owner,project[1],url.searchParams,projectSpace,json);
   if(project&&UUID.test(project[1])&&req.method==='PUT'){
     if(!req.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON 요청이 필요합니다.'},415);
     let input;try{input=JSON.parse(new TextDecoder().decode(await readBody(req,2*1024*1024)))}catch(e){if(e.status)throw e;return json({error:'올바른 JSON이 아닙니다.'},400)}

@@ -11,12 +11,25 @@ function environment(){
   const sql=new DatabaseSync(':memory:');
   for(const name of ['0001_projects','0002_card_templates'])sql.exec(readFileSync(new URL('./migrations/'+name+'.sql',import.meta.url),'utf8'));
   const objects=new Map();
-  const DB={prepare(query){
+  const DB={
+    async batch(statements){
+      sql.exec('BEGIN');
+      try {
+        const results=[];
+        for(const statement of statements) results.push(await statement.all());
+        sql.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sql.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    prepare(query){
     const statement=sql.prepare(query);
     const scope=(params=[])=>({first:async()=>statement.get(...params),all:async()=>({results:statement.all(...params)}),run:async()=>({meta:statement.run(...params)})});
     return {...scope(),bind:(...params)=>scope(params)};
   }};
-  const FILES={put:async(k,v)=>{const bytes=new Uint8Array(await new Response(v).arrayBuffer());objects.set(k,bytes);return {size:bytes.length}},get:async k=>objects.has(k)?{body:objects.get(k),size:objects.get(k).length}:null,delete:async k=>objects.delete(k)};
+  const FILES={put:async(k,v)=>{const bytes=new Uint8Array(await new Response(v).arrayBuffer());objects.set(k,bytes);return {size:bytes.length}},get:async k=>objects.has(k)?{body:objects.get(k),size:objects.get(k).length}:null,delete:async keys=>[keys].flat().forEach(k=>objects.delete(k))};
   return {DB,FILES,sql,CARDNEWS_ADMIN_EMAILS:' DESIGN@hanpass.com , design2@hanpass.com '};
 }
 const request=(path,method='GET',body,origin=base)=>new Request(base+path,{method,headers:{Origin:origin,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
@@ -259,6 +272,8 @@ test('only the verified owner outside the company can reach admin and manage rol
     assert.ok(!staffHtml.includes('id="'+name+'"'));
   }
   assert.ok(staffHtml.includes('id="library"'));
+  assert.doesNotMatch(staffHtml,/id="switch-view"|href="\/admin"/);
+  assert.doesNotMatch(await (await visit('/studio',staff.email)).text(),/id="switch-view"|href="\/admin"|id="manage-admins"/);
   assert.ok(!adminHtml.includes('id="library"'));
   assert.equal((await visit('/api/admins', owner.email.toUpperCase())).status, 200);
   assert.equal((await visit('/api/admins', admin.email)).status, 403);
@@ -281,7 +296,7 @@ test('only the verified owner outside the company can reach admin and manage rol
   env.CARDNEWS_COMPANY_OWNER_SHA256 = createHash('sha256').update('other@example.org').digest('hex');
   assert.equal((await visit('/admin', 'other@example.org')).status, 403);
   assert.equal((await worker.fetch(request('/api/admins'), env)).status, 401);
-  assert.match(await (await worker.fetch(request('/'), env)).text(), /href="\/admin"/);
+  assert.doesNotMatch(await (await worker.fetch(request('/'), env)).text(), /href="\/admin"/);
 });
 
 test('company admin grants survive migration and revocation takes effect on the next write', async () => {
@@ -400,4 +415,52 @@ test('legacy cover refresh requires the publishing admin and preserves the appro
   assert.equal((await put(1,null)).status,200);
   assert.equal((await refresh(admin,2)).status,409);
   assert.equal((await worker.fetch(request('/covers/'+id+'/1.jpg'),env)).status,404);
+});
+
+test('deleting a design revokes the public cover, template and original while preserving copies', async () => {
+  const env = environment();
+  const ref = await upload(env, admin, 'private original', 'admin');
+  const document = {...documentFor(ref), workspace: 'admin'};
+  const cover = {width:1080,height:1350,cover:'data:image/jpeg;base64,'+Buffer.from([255,216,255,0,255,217]).toString('base64')};
+  const save = (document, who=admin, revision=0) =>
+    api(request('/api/projects/'+document.id, 'PUT', {document, revision}), env, who);
+  assert.equal((await save(document)).status, 200);
+  assert.equal((await api(request('/api/templates/'+id,'PUT',{document, revision:0, publicCover:cover}), env, admin)).status, 200);
+  const updated = await upload(env,admin,'updated draft','admin');
+  assert.equal((await save({...documentFor(updated),workspace:'admin'}, admin, 1)).status, 200);
+  const copy = documentFor(await upload(env,staff,'staff version'),crypto.randomUUID());
+  assert.equal((await save(copy,staff)).status, 200);
+  const personal = documentFor(await upload(env,admin,'personal copy'),crypto.randomUUID());
+  assert.equal((await save(personal)).status, 200);
+  const otherDraft = {...document,id:crypto.randomUUID()};
+  assert.equal((await save(otherDraft)).status, 200);
+  const remove = (who=admin, rev=2, published=1, target=id, origin=base) =>
+    api(request('/api/projects/'+target+'?revision='+rev+'&published='+published,'DELETE',null,origin),env,who);
+  assert.equal((await remove(staff)).status,403);
+  assert.equal((await remove({email:'design2@hanpass.com'})).status,409);
+  assert.equal((await remove(admin,2,1,id,'https://elsewhere.test')).status,403);
+  assert.equal((await remove(admin,1,0,personal.id)).status,409);
+  assert.equal((await remove(admin,1)).status,409);
+  assert.equal((await remove(admin,2,0)).status,409);
+  assert.equal((await remove(admin,0)).status,400);
+  const preview = '/covers/'+id+'/1.jpg';
+  assert.equal((await worker.fetch(request(preview),env)).status,200);
+  const key = env.sql.prepare('SELECT object_key FROM assets WHERE id=?').get(updated.split('/').pop()).object_key;
+  assert.ok(await env.FILES.get(key));
+  assert.equal((await remove()).status,200);
+  assert.equal((await remove()).status,409);
+  assert.equal((await worker.fetch(request(preview),env)).status,404);
+  assert.deepEqual((await (await worker.fetch(request('/gallery.json'),env)).json()).templates,[]);
+  assert.equal((await api(request('/api/templates/'+id),env,staff)).status,404);
+  assert.equal((await api(request('/api/templates/'+id+'/pages/0?revision=1'),env,staff)).status,404);
+  assert.equal((await api(request(updated),env,admin)).status,404);
+  assert.equal(await env.FILES.get(key),null);
+  assert.equal((await api(request(ref),env,admin)).status,200);
+  assert.equal((await remove(admin,1,0,otherDraft.id)).status,200);
+  assert.equal((await api(request(ref),env,admin)).status,404);
+  assert.deepEqual((await (await api(request('/api/projects?workspace=admin'),env,admin)).json()).projects,[]);
+  for(const [who,doc] of [[admin,personal],[staff,copy]]) {
+    assert.equal((await api(request(doc.pages[0].svgRef),env,who)).status,200);
+    assert.equal((await (await api(request('/api/projects'),env,who)).json()).projects[0].document.id,doc.id);
+  }
 });
