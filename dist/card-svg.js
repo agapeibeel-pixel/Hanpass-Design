@@ -6,7 +6,7 @@ const tags = new Set(
   ),
 );
 const attrs = new Set(
-  'id data-fragment data-highlight data-underline data-audit data-required data-name data-link data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
+  'id data-placement data-sizing data-fragment data-highlight data-underline data-audit data-required data-name data-link data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
     ' ',
   ),
 );
@@ -44,6 +44,12 @@ export function clean(source, allowLinked = false) {
     if (name === 'data-highlight' && (out.localName!=='tspan'||!/^#[0-9a-f]{6}$/i.test(value)))return;
     if (name === 'data-audit' && (out.localName !== 'svg' || value.length > 262144 || !value.startsWith('%5B'))) return;
     if (name === 'data-required' && (out.localName !== 'text' || value !== 'true')) return;
+    if (name === 'data-sizing' && (out.localName !== 'svg' || !['auto', 'contain'].includes(value))) return;
+    if (name === 'data-placement') {
+      const coefficients = value.split(' ');
+      if (!out.transform || coefficients.length !== 6 ||
+          coefficients.some(s => !/^[+.0-9eE-]+$/.test(s) || !Number.isFinite(Number(s)) || Math.abs(Number(s)) > 1e8)) return;
+    }
     if (name === 'data-bounds') {
       const box = value.split(' ').map(Number);
       if (out.localName !== 'svg' || box.length !== 4 || !(box[2] > 0 && box[3] > 0) ||

@@ -7,6 +7,7 @@ import { objectPanel } from './objects.js';
 import { visibleItems } from './geometry.js';
 import {
   resized,
+  isImportedArtwork,
   artwork,
   frame,
   label,
@@ -238,29 +239,33 @@ export function miniStudio(ctx) {
   };
   function sizeChooser() {
     heading('캔버스 크기');
-    const list = choices(
-      sizeNames,
-      current().width === 1080 ? sizes.indexOf(current().height) : -1,
-      async (i) => {
-        const p = current();
-        if (!canChangePages() || (p.width === 1080 && p.height === sizes[i])) return;
-        try {
-          if (p.svg.querySelector('[data-part="logo"]')) await loadBrand();
-          if (!ctx.doc || current() !== p) return;
-          const next = resized(p, sizes[i]);
-          ctx.restructure(
-            ctx.doc.pages.map((page) => (page === p ? next : page)),
-            next,
-          );
-        } catch (e) {
-          notice(e.message);
-        }
-      },
-    );
+    const p = current();
+    const index = p.width === 1080 ? sizes.indexOf(p.height) : -1;
+    const custom = isImportedArtwork(p.svg);
+    const mode = p.svg.dataset.sizing || (p.svg.dataset.bounds ? 'contain' : 'auto');
+    async function apply(i, method) {
+      if (!canChangePages() || current() !== p || (index === i && (!custom || mode === method))) return;
+      try {
+        if (p.svg.querySelector('[data-part="logo"]')) await loadBrand();
+        if (!ctx.doc || current() !== p) return;
+        const next = resized(p, sizes[i], method);
+        ctx.restructure(
+          ctx.doc.pages.map((page) => (page === p ? next : page)),
+          next,
+        );
+      } catch (e) {
+        notice(e.message);
+      }
+    }
+    const list = choices(sizeNames, index, (i) => apply(i, p.svg.dataset.sizing || 'auto'));
     [...list.children].forEach((el, i) => {
       el.title = '1080 × ' + sizes[i] + ' px';
     });
-    const index = current().width === 1080 ? sizes.indexOf(current().height) : -1;
+    if (custom && index !== -1 && p.svg.dataset.bounds) {
+      choices(['자동 배치', '여백 맞춤'], mode === 'auto' ? 0 : 1, (i) =>
+        apply(index, i ? 'contain' : 'auto'),
+      );
+    }
     hint(
       index === -1
         ? current().width + ' × ' + current().height + ' px'

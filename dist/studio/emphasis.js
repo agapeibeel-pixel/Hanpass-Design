@@ -26,7 +26,7 @@ export function backgrounds(svg) {
       height,
       fill: mark.dataset.highlight,
     });
-    for (const attr of ['transform', 'opacity', 'visibility', 'clip-path', 'mask'])
+    for (const attr of ['transform', 'data-placement', 'opacity', 'visibility', 'clip-path', 'mask'])
       if (text.hasAttribute(attr)) rect.setAttribute(attr, text.getAttribute(attr));
     text.before(rect);
   }

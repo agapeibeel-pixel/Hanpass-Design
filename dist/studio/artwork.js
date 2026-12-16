@@ -1,3 +1,4 @@
+import { reflowArtwork, undoPlacement } from './responsive.js';
 // Each card is an ordinary, self-contained SVG, including its original photos.
 // Only program-created artwork receives these hooks. Imports still go through clean().
 const ns = 'http://www.w3.org/2000/svg';
@@ -348,12 +349,27 @@ export function fitBounds([x, y, w, h], height) {
     extent = (width * height) / 1080;
   return [x + (w - width) / 2, y + (h - extent) / 2, width, extent];
 }
-export function resized(page, height) {
+export function isImportedArtwork(svg) {
+  return !svg.querySelector(':scope > [data-part="layout"], :scope > [data-part="heading"]');
+}
+export function resized(page, height, mode = page.svg.dataset.sizing || 'auto') {
   const svg = page.svg.cloneNode(true);
   const { x, y, width, height: extent } = page.svg.viewBox.baseVal;
   const box = svg.dataset.bounds || [x, y, width, extent].join(' ');
   svg.dataset.bounds = box;
-  const next = fitBounds(box.split(' ').map(Number), height);
+  const bounds = box.split(' ').map(Number);
+  undoPlacement(svg);
+  let next = fitBounds(bounds, height);
+  if (isImportedArtwork(svg)) {
+    svg.dataset.sizing = mode;
+    if (mode === 'auto') {
+      const [left, top, w] = bounds;
+      const target = (w * height) / 1080;
+      next = [left, top, w, target];
+      const [t, , b] = safeArea(height);
+      reflowArtwork(svg, bounds, target, height === 1920 ? [(target * t) / 100, (target * b) / 100] : [0, 0]);
+    }
+  }
   svg.setAttribute('width', 1080);
   svg.setAttribute('height', height);
   svg.setAttribute('viewBox', next.join(' '));

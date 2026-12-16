@@ -52,6 +52,8 @@ export function clip(items, svg) {
   if (!bounds.width || !bounds.height) return;
   const roots = units.map((el) => {
     const clone = el.cloneNode(true);
+    // A pasted element has its own destination geometry.
+    clone.removeAttribute('data-placement');
     clone.setAttribute('transform', matrix(inv.multiply(el.getScreenCTM())));
     for (const attr of [
       'fill',

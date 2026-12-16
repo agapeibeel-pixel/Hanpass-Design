@@ -1201,7 +1201,9 @@ $('export').onclick = () => {
     const social=$('campaign').value==='social';
     if(social && pages.some(p=>p.svg.querySelector('[data-part="logo"]')))await loadBrand();
     for (const source of pages) for(const height of (social?[1080,1350,1920]:[null])){
-      const page=height?resized(source,height):source;
+      // Preserve manual adjustments in the already arranged format.
+      const sameLayout=source.width===1080 && source.height===height && source.svg.dataset.sizing;
+      const page=height && !sameLayout ? resized(source,height) : source;
       const blob =
         format === 'png' ? await raster(page, { scale }) : new Blob([publicSVG(page.svg)], { type: 'image/svg+xml' });
       const name = pad(project.pages.indexOf(source) + 1) + '-' + filename(page.name) + (height?'-1080x'+height:'') + '.' + format;
@@ -1218,7 +1220,7 @@ $('export').onclick = () => {
     const pages = selection();
     const social=$('campaign').value==='social';
     $('zip-note').hidden = !social && pages.length === 1;
-    $('zip-note').textContent=T(social?'원본을 자르지 않고 여백을 더해 규격별로 ZIP에 담습니다.':'여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.');
+    $('zip-note').textContent=T(social?'카드별 배치 설정에 따라 세 규격을 ZIP으로 저장합니다. 전체 배경 사진은 일부 잘릴 수 있습니다.':'여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.');
     proof.hidden=!png||social;pair.replaceChildren();
     $('size-field').hidden = !png;
     body.querySelector('.error').textContent = '';
