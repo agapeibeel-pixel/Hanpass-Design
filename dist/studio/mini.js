@@ -9,11 +9,14 @@ import {
   resized,
   isImportedArtwork,
   artwork,
+  addMotif,
+  brandGrid,
   frame,
   label,
   layout,
   loadBrand,
   masks,
+  motifChoices,
   node,
   paintBase,
   palette,
@@ -89,6 +92,7 @@ export function miniStudio(ctx) {
   inset.hidden = true;
   stage.append(inset);
   let category = 0;
+  let motifStyle = 0;
   let mode = 'cards',
     size = 1350,
     renderId = 0;
@@ -112,6 +116,7 @@ export function miniStudio(ctx) {
     previews.clear();
     host.replaceChildren();
     category = 0;
+    motifStyle = 0;
     mode = 'cards';
     size = 1350;
     $('layer-actions').replaceChildren();
@@ -323,6 +328,38 @@ export function miniStudio(ctx) {
       grid.append(el);
     });
   }
+  function motifTools() {
+    heading('ㅎㅍㅅ 모티브');
+    const styles = ['outline', 'solid', 'small'];
+    const tabs = choices(['배경 윤곽선', '배경 채움', '작은 요소'], motifStyle, (i) => {
+      motifStyle = i;
+      draw();
+    });
+    const group = row(host, 'motif-options');
+    const helper = html('p', 'mini-hint');
+    host.append(helper);
+    function draw() {
+      const style = styles[motifStyle];
+      [...tabs.children].forEach((el, i) => el.setAttribute('aria-pressed', i === motifStyle));
+      group.replaceChildren();
+      motifChoices(style).forEach(({ name, d, width }, i) => {
+        const btn = button(name, () => edit((svg) => addMotif(svg, i, style)));
+        const pic = node('svg', { viewBox: `-30 -30 ${width + 60} 400`, 'aria-hidden': true });
+        pic.append(node('path', {
+          d,
+          ...(style === 'outline'
+            ? { fill: 'none', stroke: 'currentColor', 'stroke-width': 24 }
+            : { fill: 'currentColor', opacity: style === 'solid' ? 0.45 : 1 }),
+        }));
+        btn.prepend(pic);
+        group.append(btn);
+      });
+      helper.textContent = T(style === 'small'
+        ? '모양을 누르면 작은 도형이 추가됩니다. 끌어서 원하는 곳에 놓으세요.'
+        : '모양을 누르면 사진 뒤에 추가됩니다. 레이어에서 선택해 위치와 색상을 바꿀 수 있어요.');
+    }
+    draw();
+  }
   async function design(id) {
     const svg = current().svg;
     const part = (name) => svg.querySelector(':scope > [data-part="' + name + '"]');
@@ -343,7 +380,20 @@ export function miniStudio(ctx) {
     if (!part('base')) hint('원본의 불투명한 배경은 새 배경색을 가릴 수 있어요.');
     const photos = await resources();
     if (id !== renderId) return;
-    heading('ㅎㅍㅅ 레이아웃');
+    heading('브랜드');
+    const logo = Number(part('logo')?.dataset.variant || 0),
+      pos = Number(part('logo')?.dataset.position ?? 2);
+    choices(['없음', '로고', '심볼'], logo, (i) => edit((svg) => placeBrand(svg, i, pos), true));
+    if (logo) {
+      choices(
+        brandGrid.map(([, name]) => name),
+        brandGrid.findIndex(([id]) => id === pos),
+        (i) => edit((svg) => placeBrand(svg, logo, brandGrid[i][0]), true),
+        'anchors',
+      );
+    }
+    motifTools();
+    heading('ㅎㅍㅅ 사진 레이아웃');
     const layoutGroup = part('layout'),
       variant = Number(layoutGroup?.dataset.variant || 0);
     const solid = !!layoutGroup?.querySelector('image[display="none"]');
@@ -352,7 +402,7 @@ export function miniStudio(ctx) {
       edit((svg) => layout(svg, next, photos, flat), true);
     }
     const modes = choices(
-      ['없음', 'ㅎ', 'ㅍ', 'ㅅ', '조합', '두 컷'],
+      ['없음', 'ㅎ', 'ㅍ', 'ㅅ', '조합', '두 컷', '대각선 두 컷'],
       variant,
       (i) => apply(i, solid),
       'shapes',
@@ -360,6 +410,14 @@ export function miniStudio(ctx) {
     [...modes.children].forEach((btn, i) => {
       if (!i) return;
       const pic = node('svg', { viewBox: '0 0 340 340', fill: 'currentColor', 'aria-hidden': true });
+      if (i === 6) {
+        pic.append(
+          node('path', { d: masks[0], transform: 'scale(0.55)' }),
+          node('path', { d: masks[2], transform: 'translate(153 153) scale(0.55)' }),
+        );
+        btn.prepend(pic);
+        return;
+      }
       const parts = i < 4 ? [i - 1] : i === 5 ? [0, 1] : [0, 1, 2];
       parts.forEach((j, n) =>
         pic.append(
@@ -383,18 +441,6 @@ export function miniStudio(ctx) {
     choices(['없음', '원형', '점선', '노선'], Number(part('line')?.dataset.variant || 0), (i) =>
       edit((svg) => placeLine(svg, i), true),
     );
-    heading('브랜드');
-    const logo = Number(part('logo')?.dataset.variant || 0),
-      pos = Number(part('logo')?.dataset.position ?? 2);
-    choices(['없음', '로고', '심볼'], logo, (i) => edit((svg) => placeBrand(svg, i, pos), true));
-    if (logo)
-      choices(
-        ['왼쪽 위', '오른쪽 위', '왼쪽 아래', '오른쪽 아래'],
-        pos,
-        (i) => edit((svg) => placeBrand(svg, logo, i), true),
-        'anchors',
-      );
-    hint('브랜드 표시는 비율을 유지하고 지정한 위치에 고정됩니다.');
   }
   async function addPhoto(file, target = null, mask = -1, name = null) {
     const p = current();

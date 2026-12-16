@@ -138,7 +138,7 @@ function measure(svg, [x, y, w, h]) {
       if (
         !el.getBBox ||
         el.matches(
-          'defs,clipPath,mask,symbol,pattern,[display="none"],[visibility="hidden"],[data-part="logo"],[data-part="base"]',
+          'defs,clipPath,mask,symbol,pattern,[display="none"],[visibility="hidden"],[data-part="logo"],[data-part="base"],path[data-motif]',
         )
       )
         continue;

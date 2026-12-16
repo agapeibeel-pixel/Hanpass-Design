@@ -6,7 +6,7 @@ const tags = new Set(
   ),
 );
 const attrs = new Set(
-  'id data-placement data-sizing data-fragment data-highlight data-underline data-audit data-required data-name data-link data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
+  'id data-motif data-placement data-sizing data-fragment data-highlight data-underline data-audit data-required data-name data-link data-bounds data-part data-variant data-position data-ink data-line-width data-line-size data-locked data-break x y x1 x2 y1 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity font-family font-size font-weight font-style text-decoration text-anchor dominant-baseline letter-spacing dx dy offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod fx fy fr clip-path clip-rule mask maskUnits maskContentUnits clipPathUnits display visibility rotate textLength lengthAdjust patternUnits patternContentUnits patternTransform vector-effect paint-order font-stretch white-space word-spacing stroke-miterlimit'.split(
     ' ',
   ),
 );
@@ -60,7 +60,9 @@ export function clean(source, allowLinked = false) {
       const roles = {rect: ['base','shape'],ellipse:['shape'],path:['shape'], g: ['logo','layout','frame','line'], text: ['heading']};
       if (!roles[out.localName]?.includes(value)) return;
     }
-    if (['data-position','data-variant'].includes(name) && !/^[0-5]$/.test(value)) return;
+    if (name === 'data-position' && !/^[0-8]$/.test(value)) return;
+    if (name === 'data-variant' && !/^[0-5]$/.test(value) && !(out.localName === 'g' && value === '6')) return;
+    if (name === 'data-motif' && (out.localName !== 'path' || !['small','outline','solid'].includes(value))) return;
     if (name === 'data-ink' && !/^#[a-f0-9]{6}$/i.test(value)) return;
     if (name === 'data-line-width' || name === 'data-line-size') {
       if (!['text', 'tspan'].includes(out.localName) || !(Number(value) > 0 && Number(value) <= 100000)) return;

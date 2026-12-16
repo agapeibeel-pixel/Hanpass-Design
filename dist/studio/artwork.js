@@ -8,6 +8,39 @@ export const masks = [
   'M340 0H0V78H25.943V262H0V340H340V262H314.058V78H340Z',
   'M340 340H0L75.35 0H264.569Z',
 ];
+// The horizontal brand signature has a wider ㅍ than the square photo mask.
+// Extend the two bars without scaling their thickness or the side insets.
+function wideP(x, width = 540) {
+  const end = x + width;
+  return `M${end} 0H${x}V78H${x + 25.943}V262H${x}V340H${end}V262H${end - 25.942}V78H${end}Z`;
+}
+// Use one compound path so a planner can move the three letters as one object.
+export const motifs = [
+  { name: 'ㅎ', width: 340, d: masks[0] },
+  { name: 'ㅍ', width: 540, d: wideP(0) },
+  { name: 'ㅅ', width: 340, d: masks[2] },
+  { name: 'ㅎㅍㅅ', width: 1268, d: masks[0] + wideP(364) + 'M1268 340H928L1003.35 0H1192.569Z' },
+];
+// The standalone background bar spans the gap between two diagonal photos.
+const backgrounds = [motifs[0], { name: 'ㅍ', width: 880, d: wideP(0, 880) }, motifs[2], motifs[3]];
+export const motifChoices = (style) => style === 'small' ? motifs : backgrounds;
+
+// Position IDs 0–3 are stored in existing cards. Display them in grid order.
+export const brandGrid = [
+  [0, '왼쪽 위'], [4, '위 중앙'], [1, '오른쪽 위'],
+  [7, '왼쪽 중앙'], [5, '정중앙'], [8, '오른쪽 중앙'],
+  [2, '왼쪽 아래'], [6, '아래 중앙'], [3, '오른쪽 아래'],
+];
+const gridIndex = (position) => brandGrid.findIndex(([id]) => id === position);
+export function logoPlacement({ x, y, w, h, top, bottom }, symbol, position) {
+  const index = gridIndex(position);
+  const width = w * (symbol ? 0.1 : 0.205);
+  // Centre the ink, excluding the right padding of the exported SVG.
+  const scale = width / (symbol ? 1655 : 5430);
+  const px = [x + w * 0.085, x + (w - scale * (symbol ? 1654.77 : 5320)) / 2, x + w * 0.915 - width];
+  const py = [top + w * 0.018, y + (h - scale * (symbol ? 713.5 : 895.37)) / 2, bottom - w * 0.057];
+  return { px: px[index % 3], py: py[Math.floor(index / 3)], scale };
+}
 export const presets = [
   ['서비스 소개', '한국에서 베트남으로', '마음을 보내요', '한패스 해외송금 가이드', 0, 4, 0],
   ['해외 송금', '가까워지는 거리,', '이어지는 마음', '해외송금 시작하기', 2, 1, 1],
@@ -137,8 +170,59 @@ export function paintBase(svg, color) {
   for (const el of svg.querySelectorAll('[data-ink]')) {
     if (el.closest('[data-locked="true"]')) continue;
     const orig = el.getAttribute('data-ink');
-    if (/^#[a-f0-9]{6}$/i.test(orig)) el.setAttribute('fill', dark(svg) ? '#ffffff' : orig);
+    if (/^#[a-f0-9]{6}$/i.test(orig))
+      el.setAttribute(el.dataset.motif === 'outline' ? 'stroke' : 'fill', dark(svg) ? '#ffffff' : orig);
   }
+}
+function motifTransform(svg, index, style, logoPosition) {
+  const { x, w, top, bottom } = region(svg);
+  const { width } = motifChoices(style)[index];
+  const small = style === 'small';
+  const scale = small
+    ? (w * (index === 3 ? 0.24 : 0.072)) / (index === 3 ? width : 340)
+    : Math.min((w * 0.84) / width, ((bottom - top) * 0.61) / 340);
+  const px = small ? (logoPosition === 3 ? x + 0.085 * w : x + 0.915 * w - width * scale) : x + (w - width * scale) / 2;
+  const py = small ? bottom - w * 0.018 - 340 * scale : top + (bottom - top) * 0.62 - 170 * scale;
+  return { transform: `translate(${px} ${py}) scale(${scale})`, strokeWidth: (w * 0.003) / scale };
+}
+// Only re-anchor untouched motifs. Moving, resizing or rotating a shape gives it
+// a custom transform which must survive later edits to the brand or canvas.
+function anchoredMotifs(svg, logoPosition) {
+  const anchored = [];
+  for (const path of svg.querySelectorAll(':scope > path[data-motif]:not([data-locked])')) {
+    const style = path.dataset.motif;
+    const index = motifChoices(style).findIndex(({ d }) => d === path.getAttribute('d'));
+    if (index < 0 || path.getAttribute('transform') !== motifTransform(svg, index, style, logoPosition).transform) continue;
+    anchored.push((position) => {
+      const { transform, strokeWidth } = motifTransform(svg, index, style, position);
+      path.setAttribute('transform', transform);
+      if (style === 'outline') path.setAttribute('stroke-width', strokeWidth);
+    });
+  }
+  return anchored;
+}
+export function addMotif(svg, index, style) {
+  const { name, d } = motifChoices(style)[index];
+  const small = style === 'small', outline = style === 'outline';
+  const logo = svg.querySelector(':scope > [data-part="logo"]');
+  const { transform, strokeWidth } = motifTransform(svg, index, style, Number(logo?.dataset.position));
+  const ink = dark(svg) ? '#ffffff' : palette[0];
+  const path = node('path', {
+    'data-part': 'shape',
+    'data-motif': style,
+    'data-ink': palette[0],
+    'data-name': name,
+    d,
+    transform,
+    opacity: small ? 1 : outline ? 0.45 : 0.15,
+    fill: outline ? 'none' : ink,
+    ...(outline ? { stroke: ink, 'stroke-width': strokeWidth } : {}),
+  });
+  const base = svg.querySelector(':scope > [data-part="base"]');
+  if (small) svg.append(path);
+  else if (base) base.after(path);
+  else svg.insertBefore(path, svg.querySelector(':scope > :is(text, image, g, [data-part="shape"])'));
+  return path;
 }
 let brand;
 export async function loadBrand() {
@@ -151,9 +235,14 @@ export async function loadBrand() {
 export function placeBrand(svg, mode, position = 2) {
   // Reserve a top row when moving the logo above preset copy.
   const previous = svg.querySelector(':scope > [data-part="logo"]');
-  const topNow = mode && position < 2,
-    topBefore = previous && Number(previous.dataset.position) < 2;
-  if (Boolean(topNow) !== Boolean(topBefore)) {
+  if (gridIndex(position) < 0) position = 2;
+  const oldPosition = Number(previous?.dataset.position);
+  const nextPosition = mode ? position : null;
+  if ((oldPosition === 3) !== (nextPosition === 3))
+    for (const update of anchoredMotifs(svg, oldPosition)) update(nextPosition);
+  const inTopRow = (id) => brandGrid.slice(0, 3).some(([key]) => key === id);
+  const topNow = inTopRow(nextPosition), topBefore = inTopRow(oldPosition);
+  if (topNow !== topBefore) {
     for (const text of svg.querySelectorAll(':scope > text[data-part="heading"]')) {
       if (text.hasAttribute('data-locked')) continue;
       for (const el of [text, ...text.querySelectorAll('tspan[y]')]) {
@@ -164,12 +253,8 @@ export function placeBrand(svg, mode, position = 2) {
   }
   previous?.remove();
   if (!mode) return;
-  const { x, w, top, bottom } = region(svg);
-  const symbol = mode === 2,
-    width = w * (symbol ? 0.1 : 0.205),
-    scale = width / (symbol ? 1655 : 5430);
-  const px = x + (position % 2 ? w * 0.915 - width : w * 0.085);
-  const py = position < 2 ? top + w * 0.018 : bottom - w * 0.057;
+  const symbol = mode === 2;
+  const { px, py, scale } = logoPlacement(region(svg), symbol, position);
   const group = node('g', {
     'data-part': 'logo',
     'data-variant': mode,
@@ -215,6 +300,11 @@ export function positions(mode) {
       [0, 0.27, 0.38, 0.37],
       [1, 0.73, 0.62, 0.37],
     ];
+  if (mode === 6)
+    return [
+      [0, 0.29, 0.29, 0.41],
+      [2, 0.71, 0.71, 0.41],
+    ];
   return mode ? [[mode - 1, 0.5, 0.5, 0.62]] : [];
 }
 export function frame(index, x, y, size, src, solid = false) {
@@ -248,9 +338,10 @@ export function layout(svg, mode, photos, solid = false) {
   const { x, w, top, bottom } = region(svg),
     unit = w / 1080;
   const start = top + Math.min(420 * unit, (bottom - top) * 0.43);
-  const available = bottom - start - 90 * unit;
+  const available = bottom - start - (mode === 6 ? 140 : 90) * unit;
+  const heightLimit = { 4: 0.59, 5: 0.68, 6: 0.58 }[mode] ?? 0.96;
   for (const [idx, cx, cy, f] of positions(mode)) {
-    const d = Math.min(w * f, available * (mode === 4 ? 0.59 : mode === 5 ? 0.68 : 0.96));
+    const d = Math.min(w * f, available * heightLimit);
     const prev = slots.find((el) => Number(el.dataset.variant) === idx)?.querySelector('image');
     const item = frame(
       idx,
@@ -354,6 +445,9 @@ export function isImportedArtwork(svg) {
 }
 export function resized(page, height, mode = page.svg.dataset.sizing || 'auto') {
   const svg = page.svg.cloneNode(true);
+  const logo = svg.querySelector(':scope > g[data-part="logo"]');
+  const position = Number(logo?.dataset.position);
+  const anchored = anchoredMotifs(svg, position);
   const { x, y, width, height: extent } = page.svg.viewBox.baseVal;
   const box = svg.dataset.bounds || [x, y, width, extent].join(' ');
   svg.dataset.bounds = box;
@@ -375,7 +469,7 @@ export function resized(page, height, mode = page.svg.dataset.sizing || 'auto') 
   svg.setAttribute('viewBox', next.join(' '));
   const base = svg.querySelector(':scope > rect[data-part="base"]');
   if (base) ['x', 'y', 'width', 'height'].forEach((attr, i) => base.setAttribute(attr, next[i]));
-  const logo = svg.querySelector(':scope > g[data-part="logo"]');
-  if (logo && brand) placeBrand(svg, Number(logo.dataset.variant), Number(logo.dataset.position));
+  for (const update of anchored) update(position);
+  if (logo && brand) placeBrand(svg, Number(logo.dataset.variant), position);
   return { ...page, svg, width: 1080, height, url: null, ref: null };
 }

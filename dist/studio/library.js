@@ -1,5 +1,5 @@
 import { T } from '../card-language.js';
-import { loadBrand, placeBrand, masks, node } from './artwork.js';
+import { loadBrand, placeBrand, masks, node, motifs, addMotif } from './artwork.js';
 import { icon } from '../card-icons.js';
 import { clean, serialize } from '../card-svg.js';
 
@@ -48,6 +48,12 @@ function builtIns() {
   const list = [
     { id: 'logo', name: T('한패스 로고'), category: 'brand', src: '/intro/hanpass.svg', mode: 1 },
     { id: 'symbol', name: T('심볼'), category: 'brand', src: '/assets/studio-mark.svg', mode: 2 },
+    {
+      id: 'hps',
+      name: motifs[3].name,
+      category: 'brand',
+      src: vector('<path fill="#114cd1" d="' + motifs[3].d + '"/>', motifs[3].width, 340),
+    },
     ...masks.map((d, i) => ({
       id: 'mask' + i,
       category: 'brand',
@@ -249,6 +255,8 @@ export function library(ctx, host, { html, button, row, heading, hint, edit, add
                 Number(svg.querySelector('[data-part="logo"]')?.dataset.position ?? 2),
               ),
             );
+        } else if (item.id === 'hps') {
+          edit((svg) => addMotif(svg, 3, 'small'));
         } else if (item.path) {
           edit((svg) => {
             const { x, y, width: w, height: h } = svg.viewBox.baseVal,
