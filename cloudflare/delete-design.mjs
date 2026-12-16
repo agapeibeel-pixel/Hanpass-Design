@@ -1,3 +1,4 @@
+import { versionList } from './versions.mjs';
 import { roleFor } from './admins.mjs';
 import { removeCover } from './covers.mjs';
 import { withTemplates } from './templates.mjs';
@@ -24,6 +25,9 @@ export async function deleteDesign(env, owner, id, params, projectSpace, json) {
   for (const doc of [source.document, source.snapshot]) {
     if (doc) for (const page of JSON.parse(doc).pages) ids.add(page.svgRef.slice('/api/assets/'.length));
   }
+  const history = await versionList(db, projectSpace, owner, id, 'admin');
+  for (const { document } of history)
+    for (const page of document.pages) ids.add(page.svgRef.slice('/api/assets/'.length));
   // Recheck both versions in the transaction. A stale draft must never unpublish a newer snapshot.
   const [draft, shared, files] = await db.batch([
     db.prepare(`DELETE FROM projects WHERE ${match} RETURNING id`).bind(...args),
@@ -36,6 +40,8 @@ export async function deleteDesign(env, owner, id, params, projectSpace, json) {
       AND id IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM projects, json_each(projects.document,'$.pages') p
         WHERE projects.owner=assets.owner AND json_extract(p.value,'$.svgRef')='/api/assets/'||assets.id)
+      AND NOT EXISTS (SELECT 1 FROM project_versions v, json_each(v.document,'$.pages') p
+        WHERE v.owner=assets.owner AND json_extract(p.value,'$.svgRef')='/api/assets/'||assets.id)
       AND NOT EXISTS (SELECT 1 FROM card_templates, json_each(card_templates.document,'$.pages') p
         WHERE card_templates.owner=assets.owner AND json_extract(p.value,'$.svgRef')='/api/assets/'||assets.id)
       RETURNING object_key`).bind(owner, owner, id, JSON.stringify([...ids])),

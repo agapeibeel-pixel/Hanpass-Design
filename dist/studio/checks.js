@@ -1,5 +1,4 @@
-import { textRuns, readRun } from '../card-text.js';
-import { translateRun } from '../card-layout.js';
+import { editableLines, applyTranslations } from './reflow.js';
 import { isLocked } from '../canvas-controls.js';
 import { visibleItems } from './geometry.js';
 import { palette, safeArea } from './artwork.js';
@@ -69,10 +68,7 @@ export function checkTools(ctx, host, { html, button, row, heading, hint }) {
   to.value = from.value === 'ko' ? 'vi' : 'en';
   const lines = html('div', 'translation-lines');
   const message = html('p', 'mini-hint');
-  const getRows = () =>
-    visibleItems(svg)
-      .filter((el) => el.localName === 'text' && !isLocked(el))
-      .flatMap((el) => textRuns(el).map((run) => ({ run, original: readRun(run) })));
+  const getRows = () => editableLines(svg);
   let rows = [];
   function reset() {
     lines.replaceChildren();
@@ -166,7 +162,10 @@ export function checkTools(ctx, host, { html, button, row, heading, hint }) {
     if (!edits.length) return;
     ctx.controls.choose(null);
     ctx.snapshot();
-    for (const { run, input } of edits) translateRun(run, input.value.replace(/[\r\n\u2028]+/g, ' '));
+    applyTranslations(
+      svg,
+      edits.map(({ run, input }) => ({ run, value: input.value })),
+    );
     ctx.inspector();
     ctx.updatePage();
     const previous = from.value;
