@@ -99,6 +99,7 @@ export function canvasControls({
       'stretchable',
       items.length === 1 &&
         selected.dataset.part === 'shape' &&
+        !selected.dataset.motif &&
         !['ㅎ', 'ㅍ', 'ㅅ'].includes(selected.dataset.name) &&
         box.width > 44 &&
         box.height > 44,

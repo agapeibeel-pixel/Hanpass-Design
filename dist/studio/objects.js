@@ -247,8 +247,12 @@ export function objectPanel(ctx, stage, { html, button, row, stack }) {
     if (!multi && el.dataset.part === 'shape') {
       const fill = html('input');
       fill.type = 'color';
-      fill.value = el.getAttribute('fill');
-      fill.onchange = () => mutate(() => el.setAttribute('fill', fill.value));
+      const paint = el.dataset.motif === 'outline' ? 'stroke' : 'fill';
+      fill.value = el.getAttribute(paint);
+      fill.onchange = () => mutate(() => {
+        el.removeAttribute('data-ink');
+        el.setAttribute(paint, fill.value);
+      });
       const l = html('label', 'object-fill', '도형 색상');
       l.append(fill);
       area.append(l);
