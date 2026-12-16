@@ -42,7 +42,7 @@ test('landing and private studio retain separate access rules',async()=>{
   const env={ACCESS_TEAM_DOMAIN:'team.cloudflareaccess.com',ACCESS_AUD:'aud',ALLOWED_EMAIL_DOMAIN:'hanpass.com'};
   assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio"/);
   assert.match(await (await worker.fetch(request('/'),env)).text(),/href="\/studio\/planner\/"/);
-  for(const path of ['/studio/planner/', '/studio/mini.js','/studio/artwork.js', '/studio/planner/services.jpeg', '/studio','/admin','/admin/','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
+  for(const path of ['/studio/planner/', '/studio/mini.js','/studio/artwork.js', '/studio/planner/services.jpeg', '/studio','/admin','/admin/','/api/brand','/api/templates','/api/templates/'+id,'/api/assets/'+id,'/card-studio.js'])assert.equal((await worker.fetch(request(path),env)).status,401);
   assert.equal((await worker.fetch(request('/studio'),{})).status,503);
   await assert.rejects(identity(new Request(base,{headers:{'Cf-Access-Authenticated-User-Email':admin.email}}),env),e=>e.status===401);
 });
@@ -555,4 +555,28 @@ test('version history keeps 20 previous saves, scoped by owner and workspace, wi
   assert.equal((await read(admin,'any')).status,400);
   env.sql.exec('DELETE FROM projects');
   assert.equal(env.sql.prepare('SELECT count(*) AS n FROM project_versions').get().n,0);
+});
+
+test('only admins manage team media, staff can embed a copy, private object keys stay private',async()=>{
+  const env=environment();
+  const bytes=new Uint8Array([137,80,78,71,13,10,26,10,1]);
+  const send=(user,content=bytes,origin=base)=>api(new Request(base+'/api/brand?name=Example&category=product',{
+    method:'POST',headers:{Origin:origin,'Content-Type':'image/png'},body:content}),env,user);
+  const list=async()=> (await api(request('/api/brand'),env,staff)).json();
+  assert.deepEqual((await list()).assets,[]);
+  assert.equal((await send(staff)).status,403);
+  assert.equal((await send(admin,bytes,'https://other.example')).status,403);
+  assert.equal((await send(admin,'<svg/>')).status,415);
+  const created=await send(admin);
+  assert.equal(created.status,201);
+  const item=await created.json();
+  const path='/api/brand/'+item.id;
+  assert.deepEqual((await list()).assets,[{id:item.id,name:'Example',category:'product',mime:'image/png'}]);
+  assert.equal((await api(request(path,'DELETE'),env,staff)).status,403);
+  const copy=await api(request(path),env,staff);
+  assert.equal(copy.headers.get('Content-Type'),'image/png');
+  assert.deepEqual(new Uint8Array(await copy.arrayBuffer()),bytes);
+  assert.equal((await api(request(path,'DELETE'),env,admin)).status,200);
+  assert.equal((await api(request(path),env,staff)).status,404);
+  assert.equal(await env.FILES.get('brand/'+item.id),null);
 });

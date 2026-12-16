@@ -63,6 +63,13 @@ export function clearLayout(text) {
   }
 }
 
+// Capture the original line metrics before introducing nested color spans.
+export function rememberLines(text, runs) {
+  const elements = [...new Set(runs.map(n => n.parentElement.closest('[data-line-width]') || n.parentElement))];
+  return elements.every(el => +el.dataset.lineWidth && +el.dataset.lineSize)
+    ? elements : capture(text, runs);
+}
+
 export function translateRun(run, value) {
   const text = run.parentElement.closest('text');
   const runs = textRuns(text);
@@ -71,9 +78,7 @@ export function translateRun(run, value) {
     writeRun(run, value);
     return;
   }
-  const elements = runs.map(n => n.parentElement);
-  const rows = elements.every(el => +el.dataset.lineWidth && +el.dataset.lineSize)
-    ? elements : capture(text, runs);
+  const rows = rememberLines(text, runs);
   if (!rows) {
     writeRun(run, value);
     return;

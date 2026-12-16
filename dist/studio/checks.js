@@ -1,45 +1,13 @@
+import { reviewCopy } from './creative.js';
 import { editableLines, applyTranslations } from './reflow.js';
 import { isLocked } from '../canvas-controls.js';
 import { visibleItems } from './geometry.js';
 import { palette, safeArea } from './artwork.js';
 import { T } from '../card-language.js';
 
-// Common campaign phrases remain usable when the browser has no language pack.
-const phrases = [
-  ['한국에서 베트남으로', 'From Korea to Vietnam', 'Từ Hàn Quốc đến Việt Nam', 'Солонгосоос Вьетнам руу'],
-  ['마음을 보내요', 'Send your love', 'Gửi trọn yêu thương', 'Сэтгэлээ илгээе'],
-  [
-    '한패스 해외송금 가이드',
-    'Hanpass transfer guide',
-    'Hướng dẫn chuyển tiền quốc tế với Hanpass',
-    'Hanpass олон улсын шилжүүлгийн заавар',
-  ],
-  ['가까워지는 거리,', 'Bridging distances,', 'Rút ngắn khoảng cách,', 'Зай ойртож,'],
-  ['이어지는 마음', 'Connecting hearts', 'Kết nối yêu thương', 'Сэтгэл холбогдоно'],
-  [
-    '해외송금 시작하기',
-    'Start an international transfer',
-    'Bắt đầu chuyển tiền quốc tế',
-    'Олон улсын шилжүүлэг хийх',
-  ],
-  ['언제 어디서나', 'Anytime, anywhere', 'Mọi lúc, mọi nơi', 'Хэзээ ч, хаана ч'],
-  ['함께하는 한패스', 'Hanpass by your side', 'Luôn có Hanpass bên bạn', 'Hanpass үргэлж тантай хамт'],
-  ['일상 속 금융 이야기', 'Everyday finance', 'Tài chính hằng ngày', 'Өдөр тутмын санхүү'],
-  ['당신의 일상에', 'Everyday life,', 'Cuộc sống mỗi ngày,', 'Таны өдөр тутмын амьдралд'],
-  ['한 걸음 더 가까이', 'One step closer', 'Gần bạn hơn một bước', 'Нэг алхам ойрхон'],
-  ['한패스 이야기', 'The Hanpass story', 'Câu chuyện Hanpass', 'Hanpass-ийн түүх'],
-  ['한국 생활의 시작', 'Starting life in Korea', 'Bắt đầu cuộc sống ở Hàn Quốc', 'Солонгост амьдрах эхлэл'],
-  ['무엇이 필요할까요?', 'What do you need?', 'Bạn cần những gì?', 'Танд юу хэрэгтэй вэ?'],
-  ['처음 만나는 한패스', 'Meet Hanpass', 'Làm quen với Hanpass', 'Hanpass-тай танилцъя'],
-  ['한국에서', 'From Korea', 'Từ Hàn Quốc đến', 'Солонгосоос'],
-  ['베트남으로', 'To Vietnam', 'Việt Nam', 'Вьетнам руу'],
-];
+import { glossary } from './phrases.js';
+export { glossary };
 const locales = ['ko', 'en', 'vi', 'mn'];
-export function glossary(value, from, to) {
-  const source = locales.indexOf(from);
-  if (source < 0 || !value.trim()) return;
-  return phrases.find((p) => p[source] === value.trim())?.[locales.indexOf(to)];
-}
 export function safety(box, board, insets) {
   const d = [box.top - board.top, board.right - box.right, board.bottom - box.bottom, box.left - board.left];
   if (d.some((n) => n < -1)) return '문구 잘림';
@@ -90,13 +58,12 @@ export function checkTools(ctx, host, { html, button, row, heading, hint }) {
   }
   reset();
   const auto = button(
-    '자동 번역',
-    async () => {
+    '문구집 적용',
+    () => {
       if (from.value === to.value) {
         message.textContent = T('다른 언어를 선택해 주세요.');
         return;
       }
-      const pair = { sourceLanguage: from.value, targetLanguage: to.value };
       const pending = rows.filter(
         (r) => !r.input.value.trim() && r.original.trim() && !/^\d+$/.test(r.original.trim()),
       );
@@ -104,41 +71,15 @@ export function checkTools(ctx, host, { html, button, row, heading, hint }) {
         message.textContent = T('입력한 번역문을 먼저 확인해 주세요.');
         return;
       }
-      auto.disabled = apply.disabled = from.disabled = to.disabled = true;
-      let engine;
-      const abort = new AbortController();
-      message.textContent = T('번역 준비 중');
-      try {
-        const missing = pending.filter(({ original }) => !glossary(original, from.value, to.value));
-        if (missing.length && globalThis.Translator) {
-          try {
-            engine = await globalThis.Translator.create({ ...pair, signal: abort.signal });
-          } catch {
-            /* Keep manual editing and built-in campaign phrases available. */
-          }
-        }
-        for (const item of pending) {
-          if (!lines.isConnected) break;
-          let value = glossary(item.original, from.value, to.value);
-          if (!value && engine) {
-            try {
-              value = await engine.translate(item.original, { signal: abort.signal });
-            } catch {
-              continue;
-            }
-          }
-          if (value && !item.input.value) item.input.value = value;
-        }
-        message.textContent = T(
-          pending.some((r) => !r.input.value)
-            ? '자동 번역을 지원하지 않는 줄은 직접 입력해 주세요.'
-            : '번역문을 검토한 뒤 적용하세요.',
-        );
-      } finally {
-        abort.abort();
-        engine?.destroy();
-        auto.disabled = apply.disabled = from.disabled = to.disabled = false;
+      for (const item of pending) {
+        const value = glossary(item.original, from.value, to.value);
+        if (value) item.input.value = value;
       }
+      message.textContent = T(
+        pending.some((r) => !r.input.value)
+          ? '문구집에 없는 줄은 직접 입력해 주세요.'
+          : '번역문을 검토한 뒤 적용하세요.',
+      );
     },
     'globe',
   );
@@ -182,7 +123,8 @@ export function checkTools(ctx, host, { html, button, row, heading, hint }) {
   const actions = row(host);
   actions.append(auto, apply);
   host.append(message, lines);
-  hint('브라우저 번역 기능과 내장 문구를 사용합니다. 언어팩 다운로드가 필요할 수 있어요.');
+  hint('한패스 문구집과 일치하는 문장만 빈칸에 채웁니다.');
+  reviewCopy(ctx, host, { html, button, row, heading, hint });
   heading('디자인 검사');
   const result = html('div', 'check-results');
   const check = button(

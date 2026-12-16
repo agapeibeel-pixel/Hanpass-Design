@@ -1,3 +1,5 @@
+import { changedFigures } from './creative.js';
+import { backgrounds } from './emphasis.js';
 import { T } from '../card-language.js';
 import { glossary } from './checks.js';
 import { editableLines, applyTranslations } from './reflow.js';
@@ -23,13 +25,14 @@ function translated(page, translations) {
       .map(({ run, original }) => ({ run, value: translations.get(original) }))
       .filter((e) => e.value);
     applyTranslations(svg, edits);
+    backgrounds(svg);
     return { name: page.name, svg };
   } finally {
     box.remove();
   }
 }
 
-export function editions(ctx, { html, button }) {
+export function editions(ctx, { html }) {
   const { modal, action, marketName, doc } = ctx;
   const body = modal(
     '국가별 시안 만들기',
@@ -59,7 +62,6 @@ export function editions(ctx, { html, button }) {
   label.append(language);
   choices.append(label);
   const markets = [];
-  const translating = new Set();
   const drafts = new Map();
   for (const [region, code, name] of targets) {
     const opt = html('input');
@@ -85,46 +87,24 @@ export function editions(ctx, { html, button }) {
         panel.append(header);
         const fields = new Map();
         const update = () => {
+          let warnings = 0;
+          for (const [source, input] of fields) {
+            const changed = !!input.value.trim() && changedFigures([source], [input.value]);
+            input.classList.toggle('figures-changed', changed);
+            input.title = changed ? T('숫자·통화 확인') : '';
+            if (changed) warnings++;
+          }
           const count = [...fields.values()].filter((i) => !i.value.trim()).length;
           header.textContent =
-            marketName(region) + ' · ' + T('원문 유지') + ' ' + count + ' / ' + originals.length;
+            marketName(region) +
+            ' · ' +
+            T('원문 유지') +
+            ' ' +
+            count +
+            ' / ' +
+            originals.length +
+            (warnings ? ' · ' + T('숫자·통화 확인') + ' ' + warnings : '');
         };
-        if (code !== language.value) {
-          const fill = button(
-            '자동 번역',
-            async () => {
-              let engine;
-              fill.disabled = true;
-              translating.add(fill);
-              create.disabled = true;
-              try {
-                const missing = [...fields].filter(([, i]) => !i.value.trim());
-                if (!missing.length) return;
-                engine = await globalThis.Translator.create({
-                  sourceLanguage: key.slice(0, 2),
-                  targetLanguage: code,
-                });
-                for (const [s, input] of missing) {
-                  if (!input.isConnected) break;
-                  const text = await engine.translate(s);
-                  if (!input.value.trim()) input.value = text;
-                  update();
-                }
-              } catch {
-                body.querySelector('.error').textContent = T(
-                  '자동 번역을 지원하지 않는 줄은 직접 입력해 주세요.',
-                );
-              } finally {
-                engine?.destroy();
-                fill.disabled = false;
-                translating.delete(fill);
-                create.disabled = !!translating.size || !list.childElementCount;
-              }
-            },
-            'globe',
-          );
-          if (globalThis.Translator) panel.append(fill);
-        }
         for (const s of originals) {
           const label = html('label'),
             input = html('textarea');
@@ -143,7 +123,7 @@ export function editions(ctx, { html, button }) {
       }
       list.append(drafts.get(key).panel);
     }
-    create.disabled = !!translating.size || !list.childElementCount;
+    create.disabled = !list.childElementCount;
   }
   const create = action('시안 만들기', async () => {
     const queue = markets

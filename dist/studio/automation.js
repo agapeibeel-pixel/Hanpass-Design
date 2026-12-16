@@ -44,10 +44,13 @@ export function suggest(count, length, images, tall) {
 export async function automation(
   ctx,
   host,
-  { html, button, row, heading, hint, resources, insert, size, canChangePages },
+  { html, button, row, heading, hint, resources, insert, size, canChangePages, openComposer },
 ) {
   const page = ctx.current();
   const { svg } = page;
+  const plan = button('기획 문구로 시작', openComposer, 'spark');
+  plan.classList.add('brief-open');
+  host.append(plan);
   heading('국가별 시안');
   hint('전체 카드를 번역하고 국가별로 따로 저장합니다.');
   const create = button(

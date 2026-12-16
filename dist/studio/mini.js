@@ -1,3 +1,5 @@
+import { library } from './library.js';
+import { compose } from './creative.js';
 import { automation } from './automation.js';
 import { showAudit } from './audit.js';
 import { checkTools } from './checks.js';
@@ -265,7 +267,11 @@ export function miniStudio(ctx) {
         : ['Facebook · 1080 × 1080 px', 'Instagram · 1080 × 1350 px', 'Story · 1080 × 1920 px'][index],
     );
   }
+  const openComposer = () => compose(ctx, { html, button, resources, size, canChangePages });
   async function cards(id) {
+    const planner = button('기획 문구로 시작', openComposer, 'spark');
+    planner.classList.add('brief-open');
+    host.append(planner);
     sizeChooser();
     heading('한패스 템플릿');
     const selector = html('select', 'template-category');
@@ -385,7 +391,7 @@ export function miniStudio(ctx) {
       );
     hint('브랜드 표시는 비율을 유지하고 지정한 위치에 고정됩니다.');
   }
-  async function addPhoto(file, target = null, mask = -1) {
+  async function addPhoto(file, target = null, mask = -1, name = null) {
     const p = current();
     try {
       if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
@@ -416,7 +422,7 @@ export function miniStudio(ctx) {
             y: y + (h - height) / 2,
             width,
             height,
-            'data-name': T('사진'),
+            'data-name': name || T('사진'),
           });
         }
         svg.append(el);
@@ -525,6 +531,7 @@ export function miniStudio(ctx) {
     });
     hint('사진을 끌어서 모양 안에서 위치를 조절할 수 있어요.');
   }
+  const assets = library(ctx, host, { html, button, row, heading, edit, addPhoto });
   let recompute;
   function changed() {
     stack();
@@ -546,23 +553,26 @@ export function miniStudio(ctx) {
     Promise.resolve(
       mode === 'cards'
         ? cards(id)
-        : mode === 'design'
-          ? design(id)
-          : mode === 'auto'
-            ? automation(ctx, host, {
-                html,
-                button,
-                row,
-                heading,
-                hint,
-                resources,
-                insert,
-                size,
-                canChangePages,
-              })
-            : mode === 'checks'
-              ? checkTools(ctx, host, { html, button, row, heading, hint })
-              : insertPanel(),
+        : mode === 'assets'
+          ? assets()
+          : mode === 'design'
+            ? design(id)
+            : mode === 'auto'
+              ? automation(ctx, host, {
+                  html,
+                  button,
+                  row,
+                  heading,
+                  hint,
+                  resources,
+                  insert,
+                  size,
+                  canChangePages,
+                  openComposer,
+                })
+              : mode === 'checks'
+                ? checkTools(ctx, host, { html, button, row, heading, hint })
+                : insertPanel(),
     )
       .then(() => {
         if (id === renderId) host.scrollTop = offset;

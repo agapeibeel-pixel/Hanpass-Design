@@ -95,6 +95,14 @@ export function canvasControls({
     }
     const bounds = artboard.getBoundingClientRect();
     frame.hidden = false;
+    frame.classList.toggle(
+      'stretchable',
+      items.length === 1 &&
+        selected.dataset.part === 'shape' &&
+        !['ㅎ', 'ㅍ', 'ㅅ'].includes(selected.dataset.name) &&
+        box.width > 44 &&
+        box.height > 44,
+    );
     const left = box.left - bounds.left,
       top = box.top - bounds.top;
     Object.assign(frame.style, {
@@ -360,8 +368,12 @@ export function canvasControls({
       const ay = corner.includes('n') ? box.bottom : box.top;
       const vx = corner.includes('w') ? -box.width : box.width;
       const vy = corner.includes('n') ? -box.height : box.height;
-      const scale = Math.max(0.06, Math.min(8, 1 + (vx * dx + vy * dy) / (vx * vx + vy * vy)));
-      movement = movement.translate(ax, ay).scale(scale).translate(-ax, -ay);
+      const clamp = (n) => Math.max(0.06, Math.min(8, n));
+      const scale = clamp(1 + (vx * dx + vy * dy) / (vx * vx + vy * vy));
+      const free = corner.length === 1;
+      const sx = free ? (corner === 'e' || corner === 'w' ? clamp(1 + dx / vx) : 1) : scale;
+      const sy = free ? (corner === 'n' || corner === 's' ? clamp(1 + dy / vy) : 1) : scale;
+      movement = movement.translate(ax, ay).scale(sx, sy).translate(-ax, -ay);
     } else {
       const margin = Math.min(18, box.width / 2, box.height / 2);
       dx = Math.max(board.left - box.right + margin, Math.min(board.right - box.left - margin, dx));
@@ -427,7 +439,7 @@ export function canvasControls({
     for (const part of parts) part.element.setAttribute('transform', part.matrix(turn));
     updatePage();
   };
-  for (const corner of ['nw', 'ne', 'se', 'sw']) {
+  for (const corner of ['nw', 'ne', 'se', 'sw', 'n', 's', 'w', 'e']) {
     const handle = document.createElement('span');
     handle.className = 'corner ' + corner;
     handle.onpointerdown = (e) => {

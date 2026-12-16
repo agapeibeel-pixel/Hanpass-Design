@@ -1,3 +1,7 @@
+import { prepareFonts } from './studio/fonts.js';
+import { editPhoto } from './studio/photo.js';
+import { emphasis, backgrounds } from './studio/emphasis.js';
+import { compare } from './studio/compare.js';
 import { seedAudit, review, publicSVG } from './studio/audit.js';
 import { versions, recordLocal, clearLocal } from './studio/versions.js';
 import { navigation } from './studio/navigation.js';
@@ -87,6 +91,7 @@ function status(message, error = false) {
 }
 function pageFrom(source, name, ref = null, allowLinked = false) {
   const { svg, width, height } = clean(source, allowLinked);
+  prepareFonts(svg);
   if(allowLinked)svg.removeAttribute('data-audit');
   return { svg, width, height, name, ref, url: null };
 }
@@ -223,15 +228,14 @@ function mount(next, index = 0) {
   window.scrollTo(0, 0);
 }
 async function openDocument(doc) {
-  const pages = await Promise.all(
-    doc.pages.map(async (row) =>
-      pageFrom(await window.HanpassDesignStorage.load(row.svgRef), row.name, row.svgRef),
-    ),
-  );
+  const first = doc.pages[0];
+  const cover = pageFrom(await readSource(first), first.name, first.svgRef);
+  const pages = [cover, ...doc.pages.slice(1).map(item => ({ name: item.name, item }))];
   await fontReady;
   remember(doc);
   cloud?.opened(doc);
   mount({ id: doc.id, title: doc.title, pages, country: doc.country, savedAt: doc.updated });
+  loadPendingCards();
 }
 function selectPage(index) {
   if (!project.pages[index]?.svg) return;
@@ -258,6 +262,7 @@ function pageButton(page, index) {
     const img = make('img');
     img.alt = '';
     img.decoding = 'async';
+    img.loading = 'lazy';
     img.src = page.url || thumbnail(page);
     thumb.append(img);
     button.onclick = () => selectPage(index);
@@ -293,6 +298,7 @@ function render() {
   const page = current();
   seedAudit(page.svg);
   shadow.replaceChildren(sheet, page.svg);
+  backgrounds(page.svg);
   $('page-count').textContent = project.pages.length;
   $('pages').replaceChildren();
   project.pages.forEach((p, i) => $('pages').append(pageButton(p, i)));
@@ -350,14 +356,22 @@ function snapshot() {
   edits.artwork(current());
   historyButtons();
 }
+let thumbTimer;
 function updatePage() {
   missingControls();
   controls.position();
+  backgrounds(current().svg);
   mini.changed();
   const page = current();
   page.ref = null;
   refreshFit();
-  $('pages').children[active].querySelector('img').src = thumbnail(page);
+  // Serialize large, photo-heavy SVGs once after a burst of typing.
+  invalidatePreview(page);
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(() => {
+    if (project && page === current() && !page.url)
+      $('pages').children[active].querySelector('img').src = thumbnail(page);
+  }, 160);
   changed();
 }
 function restore(direction) {
@@ -569,6 +583,8 @@ function textFields(el, fields, index, label) {
     };
     fields.append(input);
   }
+  if (!suffix) fields.append(make('p', 'mini-hint', T('입력창에서 글자를 드래그하면 색상과 배경을 바꿀 수 있습니다.')));
+  emphasis(el,fields,runs,{snapshot,inspector,updatePage,controls,notice});
   const details = make('details');
   const row = make('div', 'style-row');
   details.append(make('summary', '', T('글꼴과 서식')), row);
@@ -769,6 +785,11 @@ function imageFields(el, fields, index) {
     fields.append(preview);
   }
   const input = make('input');
+  if(href.startsWith('data:image/')){
+    const adjust=actionStyle(make('button','button',T('자르기 · 배경 제거')),'neutralOutline');
+    adjust.onclick=()=>editPhoto(el,{modal,action,snapshot,updatePage,inspector,controls,notice});
+    fields.append(adjust);
+  }
   input.id = 'picture-' + index;
   fields.querySelector('label').htmlFor = input.id;
   input.type = 'file';
@@ -1100,8 +1121,9 @@ async function raster(page, { cover = false, scale = 1 } = {}) {
   // Render vectors and type at the requested pixel density before decoding the image.
   svg.setAttribute('width', w);
   svg.setAttribute('height', h);
+  await fontReady;
   await paintText(svg);
-  if ([...svg.querySelectorAll('text')].some(el => !el.closest('[display="none"]')) && serialize(svg).includes('Pretendard')) {
+  if ([...svg.querySelectorAll('text')].some(el => !el.closest('[display="none"]')) && svg.querySelector('[font-family*="Pretendard" i]')) {
     if (!exportFont) {
       const res = await fetch('/assets/fonts/PretendardVariable.woff2');
       if (!res.ok) throw Error('글꼴을 읽지 못했습니다.');
@@ -1168,6 +1190,11 @@ $('export').onclick = () => {
   }
   const selection = () => $('range').value === 'all' ? project.pages : [current()];
   const scales = $('export-scale');
+  const proof=make('button','mini-btn',T('현재 카드 PNG 비교'));
+  const pair=make('div','render-compare');
+  $('size-info').after(proof,pair);
+  proof.onclick=()=>compare(current(),Number(scales.value),raster,body);
+  scales.onchange=()=>pair.replaceChildren();
   const download = action('다운로드', async () => {
     const format = $('format').value, pages = selection(), scale = Number(scales.value);
     const files = [];
@@ -1192,6 +1219,7 @@ $('export').onclick = () => {
     const social=$('campaign').value==='social';
     $('zip-note').hidden = !social && pages.length === 1;
     $('zip-note').textContent=T(social?'원본을 자르지 않고 여백을 더해 규격별로 ZIP에 담습니다.':'여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.');
+    proof.hidden=!png||social;pair.replaceChildren();
     $('size-field').hidden = !png;
     body.querySelector('.error').textContent = '';
     download.disabled = false;
@@ -1211,7 +1239,7 @@ $('export').onclick = () => {
       scales.add(option);
     }
     const available = [...scales.options].filter(option => !option.disabled);
-    download.disabled = !available.length;
+    proof.disabled=download.disabled = !available.length;
     scales.value = available.find(option => option.value === previous)?.value || '1';
     $('size-info').textContent = T(available.length === 2
       ? '화면 확대 비율과 관계없이 무손실 PNG로 저장합니다.'
@@ -1860,6 +1888,7 @@ const viewport = navigation({
   active: () => !!project && !busy,
 });
 const mini = miniStudio({
+  request, manager, get cloud(){return cloud},
   modal,
   action,
   marketName,
