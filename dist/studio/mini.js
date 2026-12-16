@@ -1,3 +1,5 @@
+import { automation } from './automation.js';
+import { showAudit } from './audit.js';
 import { checkTools } from './checks.js';
 import { objectPanel } from './objects.js';
 import { visibleItems } from './geometry.js';
@@ -101,6 +103,7 @@ export function miniStudio(ctx) {
     return group;
   }
   function reset() {
+    stage.dispatchEvent(new Event('resetclipboard'));
     renderId++;
     previews.forEach((url) => URL.revokeObjectURL(url));
     previews.clear();
@@ -522,6 +525,17 @@ export function miniStudio(ctx) {
     });
     hint('사진을 끌어서 모양 안에서 위치를 조절할 수 있어요.');
   }
+  let recompute;
+  function changed() {
+    stack();
+    if (mode !== 'auto') return;
+    for (const el of host.querySelectorAll('.presets button')) el.disabled = true;
+    clearTimeout(recompute);
+    const id = renderId;
+    recompute = setTimeout(() => {
+      if (id === renderId && ctx.doc) tools();
+    }, 350);
+  }
   function tools() {
     const offset = host.scrollTop;
     const id = ++renderId;
@@ -534,9 +548,21 @@ export function miniStudio(ctx) {
         ? cards(id)
         : mode === 'design'
           ? design(id)
-          : mode === 'checks'
-            ? checkTools(ctx, host, { html, button, row, heading, hint })
-            : insertPanel(),
+          : mode === 'auto'
+            ? automation(ctx, host, {
+                html,
+                button,
+                row,
+                heading,
+                hint,
+                resources,
+                insert,
+                size,
+                canChangePages,
+              })
+            : mode === 'checks'
+              ? checkTools(ctx, host, { html, button, row, heading, hint })
+              : insertPanel(),
     )
       .then(() => {
         if (id === renderId) host.scrollTop = offset;
@@ -568,7 +594,13 @@ export function miniStudio(ctx) {
     if (isLocked(target)) return notice('관리자가 이미지를 잠갔습니다.');
     addPhoto(file, target);
   };
+  $('audit-count').onclick = () => {
+    mode = 'auto';
+    tools();
+    host.querySelector('.audit-list')?.scrollIntoView({ block: 'nearest' });
+  };
   function stack() {
+    if (ctx.doc) showAudit(ctx, host);
     const list = $('stack-list');
     list.replaceChildren();
     if (!$('stack-panel').open || !ctx.doc) return;
@@ -613,5 +645,5 @@ export function miniStudio(ctx) {
     tools();
     stack();
   }
-  return { reset, refresh, movePage, pages, stack };
+  return { reset, refresh, movePage, pages, stack, changed };
 }

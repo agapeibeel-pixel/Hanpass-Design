@@ -1,3 +1,4 @@
+import {updateVersion, versionList} from './versions.mjs';
 import { reviews } from './reviews.mjs';
 import {deleteDesign} from './delete-design.mjs';
 import {workspacePage} from './workspaces.mjs';
@@ -94,6 +95,13 @@ export async function api(req,env,user){
       ORDER BY updated_at DESC`).bind(owner,space).all());
     return json({projects:rows.results.map(r=>({document:JSON.parse(r.document),revision:r.revision,updated:r.updated_at}))});
   }
+  const history=path.match(/^\/api\/projects\/([a-f0-9-]+)\/versions$/i);
+  if(history&&UUID.test(history[1])&&req.method==='GET'){
+    const workspace=url.searchParams.get('workspace');
+    if(!['staff','admin'].includes(workspace))return json({error:'작업 공간을 확인해 주세요.'},400);
+    if(workspace==='admin'&&await roleFor(env,owner)==='staff')return json({error:'관리자 전용 작업입니다.'},403);
+    return json({versions:await withTemplates(env.DB,()=>versionList(env.DB,projectSpace,owner,history[1],workspace))});
+  }
   const project=path.match(/^\/api\/projects\/([a-f0-9-]+)$/i);
   if(project&&UUID.test(project[1])&&req.method==='DELETE')
     return deleteDesign(env,owner,project[1],url.searchParams,projectSpace,json);
@@ -107,9 +115,7 @@ export async function api(req,env,user){
     const now=Date.now(),document=JSON.stringify({...d,updated:now});
     const result=revision===0
       ?await env.DB.prepare('INSERT OR IGNORE INTO projects(owner,id,document,revision,updated_at) VALUES(?,?,?,1,?)').bind(owner,d.id,document,now).run()
-      :await withTemplates(env.DB,()=>env.DB.prepare(`
-        UPDATE projects SET document=?,revision=revision+1,updated_at=?
-        WHERE owner=? AND id=? AND revision=? AND ${projectSpace}=?`).bind(document,now,owner,d.id,revision,d.workspace).run());
+      :await withTemplates(env.DB,()=>updateVersion(env.DB,projectSpace,owner,d,revision,document,now));
     if(!result.meta.changes)return json({error:'다른 창에서 수정된 디자인입니다. 새로고침 후 복사본으로 보관해 주세요.',conflict:true},409);
     return json({revision:revision+1,updated:now});
   }

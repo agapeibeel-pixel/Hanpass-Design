@@ -1,3 +1,6 @@
+import { seedAudit, review, publicSVG } from './studio/audit.js';
+import { versions, recordLocal, clearLocal } from './studio/versions.js';
+import { navigation } from './studio/navigation.js';
 import { enableReviews } from './studio/review.js';
 import { resized,loadBrand } from './studio/artwork.js';
 import { translateRun, clearLayout } from './card-layout.js';
@@ -84,6 +87,7 @@ function status(message, error = false) {
 }
 function pageFrom(source, name, ref = null, allowLinked = false) {
   const { svg, width, height } = clean(source, allowLinked);
+  if(allowLinked)svg.removeAttribute('data-audit');
   return { svg, width, height, name, ref, url: null };
 }
 function invalidatePreview(page) {
@@ -151,6 +155,11 @@ async function persist() {
           notice('다른 창의 수정 사항을 보존하고 복사본으로 저장했습니다.');
         }
         localStorage.setItem(storageKey, JSON.stringify([doc, ...all.filter((x) => x.id !== doc.id)]));
+        try {
+          recordLocal(doc, previous);
+        } catch {
+          notice('이전 버전을 보관할 공간이 부족합니다.');
+        }
       };
       if (navigator.locks) await navigator.locks.request(storageKey, commit);
       else commit();
@@ -198,6 +207,7 @@ function mount(next, index = 0) {
   galleryRun++;
   release();
   project = next;
+  viewport.reset();
   mini.reset();
   edits = editHistory(project, invalidatePreview);
   active = index;
@@ -281,6 +291,7 @@ function render() {
   controls.choose(null);
   $('layer-list').replaceChildren();
   const page = current();
+  seedAudit(page.svg);
   shadow.replaceChildren(sheet, page.svg);
   $('page-count').textContent = project.pages.length;
   $('pages').replaceChildren();
@@ -317,6 +328,7 @@ function resize() {
 }
 new ResizeObserver(resize).observe($('canvas-space'));
 $('zoom').onclick = () => {
+  viewport.reset();
   zoom = 1;
   resize();
 };
@@ -341,7 +353,7 @@ function snapshot() {
 function updatePage() {
   missingControls();
   controls.position();
-  mini.stack();
+  mini.changed();
   const page = current();
   page.ref = null;
   refreshFit();
@@ -404,6 +416,7 @@ const controls = canvasControls({
   snapshot,
   updatePage,
   lock: toggleLock,
+  refreshFields:inspector,
   replaceImage(el) {
     if (isLocked(el)) return;
     if (tab !== 'image') selectField(el, el);
@@ -1144,6 +1157,7 @@ $('export').onclick = () => {
     <p class="dialog-note" id="zip-note">여러 장을 선택하면 순서대로 ZIP 파일에 담습니다.</p>
     <p class="error" role="alert"></p><div class="dialog-actions"></div>`,
   );
+  if(review(project.pages).length) body.prepend(make('p','audit-alert',T('금액이나 고지 등 변경된 문구가 있습니다. 자동화에서 확인하세요.')));
   // Keep edited cards downloadable even if a later card is unavailable.
   if (project.pages.some(page => !page.svg)) {
     $('range').value = 'current';
@@ -1162,7 +1176,7 @@ $('export').onclick = () => {
     for (const source of pages) for(const height of (social?[1080,1350,1920]:[null])){
       const page=height?resized(source,height):source;
       const blob =
-        format === 'png' ? await raster(page, { scale }) : new Blob([serialize(page.svg)], { type: 'image/svg+xml' });
+        format === 'png' ? await raster(page, { scale }) : new Blob([publicSVG(page.svg)], { type: 'image/svg+xml' });
       const name = pad(project.pages.indexOf(source) + 1) + '-' + filename(page.name) + (height?'-1080x'+height:'') + '.' + format;
       if (pages.length === 1 && !social) window.HanpassExport.download(blob, name);
       else files.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
@@ -1342,8 +1356,14 @@ async function publishDialog() {
       if (cloud?.conflict(project.id)) throw Error('저장 충돌을 해결한 뒤 공유해 주세요.');
       if (!project.savedAt) changed();
       await persist();
-      const doc = docs.find((d) => d.id === project.id);
+      const doc = structuredClone(docs.find((d) => d.id === project.id));
       if (!doc) throw Error('원본을 저장한 후 다시 시도해 주세요.');
+      // Staff start from the published wording. Never share retired notices
+      // or prior financial terms stored in an administrator's private baseline.
+      for (const [index, page] of project.pages.entries()) {
+        if (page.svg.dataset.audit && page.svg.dataset.audit !== '%5B%5D')
+          doc.pages[index].svgRef = await window.HanpassDesignStorage.save(publicSVG(page.svg,true));
+      }
       const publicCover = choice.checked ? await raster(project.pages[0], { cover: true }) : null;
       if (cloud)
         await request('/api/templates/' + doc.id, {
@@ -1471,6 +1491,7 @@ function loadPendingCards() {
     doc.loading = null;
     if (project !== doc) return;
     mini.pages();
+    mini.stack();
     if (doc.pages.some(page => page.failed)) {
       doc.pages.forEach((page, index) => { if (page.failed) refresh(index); });
       status('카드 불러오기 실패 · 다시 시도', true);
@@ -1553,6 +1574,7 @@ async function deleteLocalDesign(entry, revision) {
       throw Error('디자인이 변경되었거나 삭제되었습니다. 새로고침해 주세요.');
     if (snapshot) localStorage.setItem(sharedKey, JSON.stringify(shared.filter((doc) => doc.id !== entry.id)));
     localStorage.setItem(storageKey, JSON.stringify(all.filter((doc) => doc.id !== entry.id)));
+    clearLocal({id:entry.id,workspace:'admin'});
   };
   if (navigator.locks) await navigator.locks.request(storageKey, commit);
   else commit();
@@ -1677,6 +1699,7 @@ async function gallery(target) {
   section = target;
   project?.controller?.abort();
   release();
+  viewport.reset();
   mini.reset();
   project = null;
   shadow.replaceChildren(sheet);
@@ -1784,9 +1807,124 @@ $('language').onchange = () => {
   if (project) render();
   else navigate(section);
 };
+async function saveAndWait() {
+  if (!project || project.pages.some((p) => !p.svg)) throw Error(T(retryMessage));
+  await persist();
+  if (cloud && project.savedAt) {
+    for (let n = 0; n < 100; n++) {
+      if (cloud.savedRevision(project.id)) return;
+      if (cloud.conflict(project.id)) break;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    throw Error(T('클라우드 저장 상태를 확인해 주세요.'));
+  }
+}
+$('versions').onclick = () => {
+  if (!project || busy) return;
+  controls.choose(null);
+  versions({
+    modal,
+    make,
+    action,
+    request,
+    workspace,
+    project,
+    cloud,
+    save: saveAndWait,
+    async load(item) {
+      return pageFrom(await window.HanpassDesignStorage.load(item.svgRef), item.name, item.svgRef);
+    },
+    async apply(doc, pages) {
+      edits.structure(current(), pages[0]);
+      for (const page of project.pages) invalidatePreview(page);
+      project.pages = pages;
+      project.title = doc.title;
+      $('project-title').textContent = doc.title;
+      selectPage(0);
+      changed();
+      await saveAndWait();
+      notice('이전 버전을 복구했습니다.');
+    },
+  });
+};
+const viewport = navigation({
+  box: $('canvas-space'),
+  board: $('artboard'),
+  zoom: () => zoom,
+  setZoom(value) {
+    zoom = value;
+    resize();
+    controls.position();
+  },
+  controls,
+  active: () => !!project && !busy,
+});
 const mini = miniStudio({
-  current, controls, snapshot, inspector, updatePage, selectField, selectPage, notice, dataURL,
-  get doc(){return project}, get index(){return active}, get busy(){return busy},
+  modal,
+  action,
+  marketName,
+  async saveOriginal() {
+    if (missingImages(project.pages).length) throw Error(T('연결 이미지 확인'));
+    if (!project.savedAt) changed();
+    await saveAndWait();
+  },
+  async saveEdition(region, pages) {
+    const suffix = ' · ' + marketName(region);
+    const doc = {
+      id: crypto.randomUUID(),
+      kind: 'cardnews',
+      workspace,
+      country: region,
+      title: project.title.slice(0, 120 - suffix.length) + suffix,
+      pages,
+      updated: Date.now(),
+    };
+    if (cloud) {
+      const result = await request('/api/projects/' + doc.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ document: doc, revision: 0 }),
+      });
+      doc.updated = result.updated;
+    } else {
+      const commit = () => {
+        const all = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        localStorage.setItem(storageKey, JSON.stringify([doc, ...all]));
+      };
+      if (navigator.locks) await navigator.locks.request(storageKey, commit);
+      else commit();
+    }
+    return doc;
+  },
+  async openEdition(doc) {
+    if (cloud) doc = (await cloud.load()).find((d) => d.id === doc.id);
+    if (!doc) throw Error(T(retryMessage));
+    if (!adminPage) {
+      section = 'mine';
+      setCountry(doc.country);
+      countryOptions();
+    }
+    await openDocument(doc);
+    $('dialog').close();
+  },
+  current,
+  controls,
+  snapshot,
+  inspector,
+  updatePage,
+  selectField,
+  selectPage,
+  notice,
+  dataURL,
+  get doc() {
+    return project;
+  },
+  get index() {
+    return active;
+  },
+  get busy() {
+    return busy;
+  },
   restructure(pages, next) {
     controls.choose(null);
     edits.structure(current(), next);

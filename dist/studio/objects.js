@@ -1,3 +1,4 @@
+import { clip, paste } from './clipboard.js';
 import { geometry, isLocked } from '../canvas-controls.js';
 import { arrange, union, boundsFor, unitFor, visibleItems } from './geometry.js';
 import { T } from '../card-language.js';
@@ -139,6 +140,34 @@ export function objectPanel(ctx, stage, { html, button, row, stack }) {
         return [controls.selected];
       }, true);
   }
+  const pasteButton = document.getElementById('paste-layer');
+  let data;
+  function capture(cut) {
+    if (!ready()) return;
+    data = clip(controls.items, current().svg);
+    if (!data) return;
+    pasteButton.hidden = false;
+    if (cut) remove();
+    ctx.notice(
+      cut ? '잘라냈습니다. 붙여넣을 카드를 선택하세요.' : '복사했습니다. 다른 카드에도 붙여넣을 수 있어요.',
+    );
+  }
+  function insertClip() {
+    if (!data || !ctx.doc || ctx.busy || controls.moving) return;
+    controls.choose(null);
+    ctx.snapshot();
+    const next = paste(data, current().svg);
+    ctx.inspector();
+    ctx.updatePage();
+    controls.setItems(next, null, false);
+  }
+  pasteButton.onclick = insertClip;
+  stage.addEventListener('copyobjects', () => capture(false));
+  stage.addEventListener('cutobjects', () => capture(true));
+  stage.addEventListener('resetclipboard', () => {
+    data = null;
+    pasteButton.hidden = true;
+  });
   function actions() {
     const multiple = controls.items.length > 1;
     return [
@@ -329,7 +358,12 @@ export function objectPanel(ctx, stage, { html, button, row, stack }) {
   stage.addEventListener('objectmenu', ({ detail }) => {
     if (!ready()) return;
     menu.replaceChildren();
-    for (const [title, symbol, fn] of actions()) {
+    const clipboard = [
+      ['복사', 'copy', () => capture(false)],
+      ['잘라내기', 'cut', () => capture(true)],
+      ['붙여넣기', 'paste', data && insertClip],
+    ];
+    for (const [title, symbol, fn] of [...clipboard, ...actions()]) {
       const b = button(
         title,
         () => {
@@ -366,6 +400,16 @@ export function objectPanel(ctx, stage, { html, button, row, stack }) {
       return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
+      if (key === 'v' && data) {
+        e.preventDefault();
+        insertClip();
+        return;
+      }
+      if ((key === 'c' || key === 'x') && ready()) {
+        e.preventDefault();
+        capture(key === 'x');
+        return;
+      }
       if (key === 'a') {
         e.preventDefault();
         controls.setItems(visibleItems(current().svg).filter((el) => !blocked(el)));

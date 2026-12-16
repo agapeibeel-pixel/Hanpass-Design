@@ -32,6 +32,7 @@ export function canvasControls({
   lock,
   editText,
   replaceImage,
+  refreshFields,
 }) {
   const stage = artboard.parentElement;
   const frame = document.createElement('div');
@@ -57,11 +58,13 @@ export function canvasControls({
   const outlines = document.createElement('div');
   outlines.className = 'multi-outlines';
   stage.prepend(outlines);
-  function action(name, label, handler) {
+  function action(name, label, handler, compact = false) {
     const button = document.createElement('button');
     button.type = 'button';
     button.innerHTML = icon(name);
-    button.append(T(label));
+    if (!compact) button.append(T(label));
+    button.title = T(label);
+    button.setAttribute('aria-label', button.title);
     button.onclick = handler;
     bar.append(button);
   }
@@ -171,6 +174,7 @@ export function canvasControls({
         document.getElementById('toggle-group').click(),
       );
       action('copy', '복제', () => document.getElementById('copy-layer').click());
+      quickActions();
       return position();
     }
     rotate.title = T('끌어서 회전 · 클릭하면 15° 회전');
@@ -182,12 +186,44 @@ export function canvasControls({
         action('edit', '문구 편집', () => beginText(activeRun?.isConnected ? activeRun : element));
       else if (element.localName === 'image') action('image', '이미지 교체', () => replaceImage(element));
     }
-    if (element.dataset.part === 'shape' && !locked)
-      action('copy', '복제', () => document.getElementById('copy-layer').click());
+    if (!locked) {
+      if (element.localName === 'image' && unitFor(element) !== element)
+        action('hand', crop ? '프레임 이동' : '사진 조정', () => setItems([element], null, !crop), true);
+      if (element.localName === 'text') {
+        const color = document.createElement('input');
+        color.type = 'color';
+        color.title = T('글자 색상');
+        color.setAttribute('aria-label', color.title);
+        const rgb = getComputedStyle(element.querySelector('tspan') || element).fill.match(/\d+/g);
+        if (rgb?.length >= 3)
+          color.value =
+            '#' +
+            rgb
+              .slice(0, 3)
+              .map((n) => Number(n).toString(16).padStart(2, '0'))
+              .join('');
+        color.onchange = () => {
+          if (!element.isConnected || isLocked(element)) return;
+          snapshot();
+          element.removeAttribute('data-ink');
+          for (const part of [element, ...element.querySelectorAll('tspan[fill]')])
+            part.setAttribute('fill', color.value);
+          updatePage();
+          refreshFields();
+        };
+        bar.append(color);
+      }
+      quickActions();
+    }
     if (manager()) action(locked ? 'unlock' : 'lock', locked ? '잠금 해제' : '잠금', () => lock(element));
     position();
   }
 
+  function quickActions() {
+    action('copy', '복사', () => stage.dispatchEvent(new Event('copyobjects')), true);
+    action('cut', '잘라내기', () => stage.dispatchEvent(new Event('cutobjects')), true);
+    action('trash', '삭제', () => document.getElementById('remove-layer')?.click(), true);
+  }
   function beginText(target) {
     if (!selected || isLocked(selected) || selected.localName !== 'text') return;
     finishEdit();

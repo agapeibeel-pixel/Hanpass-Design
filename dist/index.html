@@ -134,6 +134,7 @@
             <button data-tool="cards" aria-pressed="true"><i data-icon="stack"></i>템플릿</button>
             <button data-tool="design" aria-pressed="false"><i data-icon="sliders"></i>디자인</button>
             <button data-tool="insert" aria-pressed="false"><i data-icon="plus"></i>요소 추가</button>
+            <button data-tool="auto" aria-pressed="false"><i data-icon="spark"></i>자동화</button>
             <button data-tool="checks" aria-pressed="false"><i data-icon="globe"></i>번역·검사</button>
           </div>
           <div id="tool-content"></div>
@@ -173,6 +174,7 @@
             <span class="document-icon"><i data-icon="file"></i></span
             ><button id="rename" title="카드뉴스 이름 변경">
               <span id="project-title">첫 해외송금 가이드</span><i data-icon="edit"></i></button
+            ><button id="audit-count" hidden></button><button id="versions" title="버전 기록" aria-label="버전 기록"><i data-icon="versions"></i><span>버전 기록</span></button
             ><button id="save-status" class="save-status" aria-live="polite">불러오는 중</button>
           </header>
           <div class="canvas-space" id="canvas-space">
@@ -182,7 +184,10 @@
             </div>
           </div>
           <div class="canvas-tools">
-            <button id="safe" aria-pressed="false" title="점선은 내보내기에 포함되지 않습니다"><i data-icon="square"></i>데드존</button>
+            <div class="viewport-buttons">
+            <button id="pan-board" aria-pressed="false" title="화면 이동 · Space + 드래그" aria-label="화면 이동"><i data-icon="hand"></i></button>
+            <button id="safe" aria-pressed="false" title="점선은 내보내기에 포함되지 않습니다"><i data-icon="square"></i>데드존</button></div>
+            <button id="paste-layer" hidden title="붙여넣기" aria-label="붙여넣기"><i data-icon="paste"></i><span>붙여넣기</span></button>
             <div class="tool-group">
               <button
                 id="prev"

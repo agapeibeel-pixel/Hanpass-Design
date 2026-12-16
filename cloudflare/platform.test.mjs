@@ -443,6 +443,9 @@ test('deleting a design revokes the public cover, template and original while pr
   assert.equal((await save(personal)).status, 200);
   const otherDraft = {...document,id:crypto.randomUUID()};
   assert.equal((await save(otherDraft)).status, 200);
+  // Only the other project's previous version still needs the shared upload.
+  const replacement = await upload(env,admin,'separate draft','admin');
+  assert.equal((await save({...documentFor(replacement,otherDraft.id),workspace:'admin'},admin,1)).status,200);
   const remove = (who=admin, rev=2, published=1, target=id, origin=base) =>
     api(request('/api/projects/'+target+'?revision='+rev+'&published='+published,'DELETE',null,origin),env,who);
   assert.equal((await remove(staff)).status,403);
@@ -465,7 +468,7 @@ test('deleting a design revokes the public cover, template and original while pr
   assert.equal((await api(request(updated),env,admin)).status,404);
   assert.equal(await env.FILES.get(key),null);
   assert.equal((await api(request(ref),env,admin)).status,200);
-  assert.equal((await remove(admin,1,0,otherDraft.id)).status,200);
+  assert.equal((await remove(admin,2,0,otherDraft.id)).status,200);
   assert.equal((await api(request(ref),env,admin)).status,404);
   assert.deepEqual((await (await api(request('/api/projects?workspace=admin'),env,admin)).json()).projects,[]);
   for(const [who,doc] of [[admin,personal],[staff,copy]]) {
@@ -533,4 +536,23 @@ test('reviewers see only submitted staff versions and cannot change a decision o
   const another={email:'design2@hanpass.com'};
   await save(another,'admin draft',0,'admin');
   assert.equal((await send(another,'',input)).status,409);
+});
+test('version history keeps 20 previous saves, scoped by owner and workspace, without stale writes',async()=>{
+  const env=environment();
+  const ref=await upload(env,admin,new TextEncoder().encode('<svg/>'),'admin');
+  const path='/api/projects/'+id;
+  const send=revision=>api(request(path,'PUT',{revision,document:{...documentFor(ref),workspace:'admin',title:'v'+(revision+1)}}),env,admin);
+  const read=(user,workspace='admin')=>api(request(path+'/versions?workspace='+workspace),env,user);
+  for(let i=0;i<24;i++)assert.equal((await send(i)).status,200);
+  assert.equal((await send(22)).status,409);
+  const {versions}=await (await read(admin)).json();
+  assert.equal(versions.length,20);
+  assert.equal(versions[0].document.title,'v23');
+  assert.equal(versions.at(-1).revision,4);
+  assert.deepEqual((await (await read(admin,'staff')).json()).versions,[]);
+  assert.deepEqual((await (await read({email:'design2@hanpass.com'})).json()).versions,[]);
+  assert.equal((await read(staff)).status,403);
+  assert.equal((await read(admin,'any')).status,400);
+  env.sql.exec('DELETE FROM projects');
+  assert.equal(env.sql.prepare('SELECT count(*) AS n FROM project_versions').get().n,0);
 });
