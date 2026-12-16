@@ -1,4 +1,6 @@
 const paths = {
+  assets:'<rect x="3" y="3" width="8" height="8" rx="2"/><circle cx="17.5" cy="7" r="4"/><path d="M7 13 2 21h10Z"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  star:'<path d="m12 2 3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4L7 14.5l-5-5 7-1Z"/>',
   versions:'<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/>',
   hand:'<path d="M6 13V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12 5l-4-6a1.5 1.5 0 0 1 2-2l2 2"/>',
   spark:'<path d="m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6"/>',
